@@ -1,8 +1,10 @@
 # workflow-node (was `factory-node`) — Roadmap
 
-> **Rename in progress (OD-50):** until milestone **FN-R** is done, the folder (`otherDashboard/factory-node/`), Go module, binary, systemd unit, `/var/lib/factory-node` path and `factory.sanca.site` domain keep the old names. `FN0`–`FN13` keep the `FN` prefix.
+> **Rename in progress (OD-50):** until milestone **FN-R** is done, the folder (`otherDashboard/factory-node/`), Go module, binary, systemd unit, `/var/lib/factory-node` path and `factory.sanca.site` domain keep the old names. `FN0`–`FN15` keep the `FN` prefix.
 
-**Status: FN0 to FN6 are done (checked by the owner, 2026-12-04). FN7, FN8 and FN9 are written but not yet checked by the owner. FN8b is dropped (OD-50). Next under OD-50 (`plans/07-workflow-node.md`): spikes S0–S1, then FN9b, FN-R, FN10, FN11, FN12, FN13.** The original plan is **OD-25** in `otherDashboard/decisions.md` (and headnode's D-83 for what headnode does instead); the first hosting/dependency/token choices are **OD-28**; the pipeline repo is **OD-29**; the canvas editor, secret vault and rename to `workflow-node` are **OD-50**.
+**Status: FN0 to FN6 are done (checked by the owner, 2026-12-04). FN7, FN8 and FN9 are written but not yet checked by the owner. FN8b is dropped (OD-50). Under the revised plan (OD-56 to OD-61, amending OD-50): spikes S0–S1, then FN9b, FN-R, FN10, FN11, FN12, FN13, FN14, FN15.**
+
+Original plan: **OD-25** in `otherDashboard/decisions.md` (and headnode's D-83); initial hosting/dependency/token choices: **OD-28**; shared pipeline repo: **OD-29**; canvas/vault/rename baseline: **OD-50**; production-readiness revisions: **OD-56** (GitHub App, webhooks, SSE, `infra-node` event feed), **OD-57** (Scoped RBAC, Global Freeze, local auth), **OD-58** (OpenBao KV v2 bridge), **OD-59** (IR + 3-domain Canvas + PR-only escalation + guardrails), **OD-60** (full Svelte 5 SPA), and **OD-61** (Daily DevOps QoL & Config-as-Code).
 
 Each milestone is a **vertical slice**: it ends with a demo that runs end to end. Work through them in order, and don't start the next one until the owner has checked every done criterion of the current one.
 
@@ -13,19 +15,22 @@ Each milestone is a **vertical slice**: it ends with a demo that runs end to end
 | 2. Releases | FN4 |
 | 3. Security summary | FN5, FN6 (optional) |
 | After the MVP: control plane over the shared pipeline (OD-29) | FN7, FN8 (trail removed in FN9b), ~~FN8b (dropped)~~, FN9 |
-| Canvas editor, encrypted vault, rename (OD-50, `plans/07-workflow-node.md`) | S0–S1 (spikes), FN9b, FN-R, FN10, FN11, FN12, FN13 |
-
----
+| Prep & rename (OD-50) | S0–S1 (spikes), FN9b, FN-R |
+| Core platform upgrade (OD-56, OD-57, OD-60) | FN10 (GitHub App, Webhooks, SSE), FN11 (Scoped RBAC, Freeze, Full Svelte 5 SPA) |
+| External secret bridge (OD-58) | FN12 (OpenBao KV v2 one-way sync) |
+| 3-Domain Canvas & PR Guardrails (OD-59) | FN13 (IR, Compiler, Canvas, PR escalation), FN14 (Templates, bulk PRs, PR Check Run validator) |
+| Daily DevOps QoL & GitOps (OD-61) | FN15 (Failure Inbox, run controls, Env Matrix, Quick Rollback, Config-as-Code) |
 
 ## The idea
 
-`workflow-node` (was `factory-node`, OD-50) manages **apps** — each app is one GitHub repository — across three jobs that share one control panel:
+`workflow-node` (was `factory-node`, OD-50) manages **apps** — each app is one GitHub repository — across four jobs in one control panel:
 
-- **Run and watch workflows:** one card per app with the latest runs, pinned **buttons** (`Test`, `Deploy staging`, `Deploy production`, `Release`), latest release (FN4), security counts (FN5), failure annotations (FN7), environment versions (FN8) and `Sancaaa/pipelines` compliance + security gate (FN9).
-- **Edit workflows on a canvas (OD-50, FN11–FN13):** each `.github/workflows/*.yml` file opens as a graph (jobs as nodes, `needs:` as edges) with forms and templates, while **the YAML in the repository stays the source of truth** (read via Contents API, validated with `actionlint`, diff-previewed, written back with SHA check; commit history is never shown).
-- **One-way secret vault (OD-50, FN10):** repeating secrets and variables are stored encrypted once in the tool and pushed to selected app repositories via GitHub's Actions/Dependabot/Variables APIs.
+- **Run and watch workflows in real time:** one card per app with live status via **GitHub Webhooks + SSE** (FN10), pinned **buttons** (`Test`, `Deploy staging`, `Deploy production`, `Release`) protected by **Scoped RBAC** and **Global Deployment Freeze** (FN11), latest release (FN4), security counts (FN5), failure annotations (FN7), environment versions & drift matrix (FN8/FN15), and `Sancaaa/pipelines` compliance + security gate (FN9).
+- **Design and escalate workflows safely (OD-59, FN13–FN14):** separates **Workflow Designer** (Svelte Flow canvas editing typed IR JSON), **Workflow Compiler** (deterministic Go compiler enforcing `permissions: {}`, 40-char SHA pinning, `actionlint`, unified diffs via `go-udiff`, and `ir_hash` drift headers), and **GitHub Integration** (**Pull Request only** escalation, never direct push to default branch, backed by Repo Readiness checks and GitHub App Check Runs).
+- **One-way OpenBao secret bridge (OD-58, FN12):** `workflow-node` holds no secret values at rest; it bridges **OpenBao (KV v2)** to GitHub Actions/Dependabot Secrets (sealed via `nacl/box`) and Variables with drift detection and protected-name guards.
+- **Daily DevOps triage & GitOps (OD-61, FN15):** Unified Failure Inbox with on-demand failed-step log tail and bulk re-run, Cancel/Re-run controls, cross-repo Environment Matrix with Quick Rollback, `Cmd+K` command palette, and declarative `workflow-node.yaml` config export/import.
 
-GitHub stays the engine and the store for code, runs, logs and releases; the tool links to them.
+GitHub stays the engine and store for code, runs, logs, and releases. Notifications stay outside `workflow-node` (handled by **`infra-node`'s separate bot** consuming `workflow-node`'s event feed and `/metrics`, OD-56).
 
 ```
 Overview
@@ -45,81 +50,59 @@ For learning, nothing is hidden: every button's confirm dialog shows the API cal
 
 Hosted the way headnode, `infra-node` and `orchestra-node` are:
 
-| | |
+| Setting | Value |
 |---|---|
 | Machine | the same **VPS** as headnode and `infra-node` (Debian or Ubuntu, systemd) |
-| Address | **`https://factory.example.com`**: a DNS `A` record pointing at the VPS |
+| Address | **`https://workflow.sanca.site`** (`workflow.example.com` in docs); `factory.sanca.site` redirects `301` for 30 days after FN-R |
 | Listens on | **`127.0.0.1:8100`** only (headnode 8080, `orchestra-node` 8085, drill trainer 8090, `infra-node` 8095) |
-| Door | the VPS's one **Caddy**, one more block in its Caddyfile, with HSTS as in headnode's `deploy/Caddyfile` |
-| Service | `/etc/systemd/system/factory-node.service`, running as its own user **`factory-node`**, not root |
-| Program | `/usr/local/bin/factory-node`, with the web page embedded |
-| Data | `/var/lib/factory-node`, `0700`: the only thing to back up (OD-27) |
-| Firewall | nothing new: 22, 80 and 443 only, as now |
+| Door | the VPS's one **Caddy**, one block in its Caddyfile with HSTS (also proxies `POST /api/webhooks/github` from GitHub) |
+| Service | `/etc/systemd/system/workflow-node.service`, running as user **`workflow-node`**, not root |
+| Program | `/usr/local/bin/workflow-node`, with the built Svelte 5 SPA embedded |
+| Data | `/var/lib/workflow-node`, `0700`: the only thing to back up (OD-27) |
+| Firewall | nothing new: 22, 80 and 443 only |
 
-**Installing and updating** is a `start.sh` in the tool's folder, the same commands as `infra-node`'s, run from a git clone on the VPS:
+**Installing and updating** uses `start.sh` from a git clone on the VPS (Go only; Node.js is build-time only because `web/static/dist/` is committed):
 
-```
-sudo sh start.sh                          build, install and (re)start the service
-sudo sh start.sh admin [NAME]             the first administrator (asks for a password)
-sudo sh start.sh caddy factory.example.com adds the Caddy block, keeps the others, reloads
-sh start.sh status                        is it running?
-sh start.sh logs                          follow the log
-```
-
-`start.sh caddy` backs up `/etc/caddy/Caddyfile` and **appends** the `factory.example.com` block when the file already holds headnode's and `infra-node`'s blocks, as `orchestra-node`'s does. It never installs a second Caddy. The block it adds:
-
-```
-factory.example.com {
-	reverse_proxy 127.0.0.1:8100
-
-	header Strict-Transport-Security "max-age=31536000"
-}
+```sh
+sudo sh start.sh                          # build, install and (re)start the service
+sudo sh start.sh admin [NAME]             # create the first administrator
+sudo sh start.sh caddy workflow.sanca.site # add Caddy block, keep others, reload
+sh start.sh status                        # check service status
+sh start.sh logs                          # follow journalctl logs
 ```
 
-The tool only makes **outgoing** HTTPS calls to `api.github.com`. No webhook, no GitHub App, no public endpoint without a login (OD-25).
+All endpoints require a logged-in session except `POST /api/webhooks/github`, which is strictly verified by HMAC-SHA256 (`X-Hub-Signature-256`) before processing (OD-56).
 
 ## How it works inside
 
-```
-                     browser
-                        │  HTTPS (Caddy) + login + TOTP
-┌───────────────────────▼──────────────────────────────────┐
-│ factory-node  (one Go binary, systemd, user factory-node)│
-│                                                          │
-│  Data: /var/lib/factory-node                       0700  │
-│    factory-node.db   users, sessions, TOTP, accounts,    │
-│                      apps, buttons, dispatches, history  │
-│    secrets/github-<account>.token                  0600  │
-│                                                          │
-│  Memory only (lost on restart, rebuilt from GitHub)      │
-│    response cache    URL → ETag + body + fetched at      │
-│    summary cache     artifact id → parsed summary        │
-│                                                          │
-│  internal/github  → api.github.com (net/http, JSON)      │
-└──────────────────────────────────────────────────────────┘
-```
+- **REST API + SSE:** Every state-changing command and initial load uses REST `/api/*` (protected by cookie session, CSRF `Origin`/`Sec-Fetch-Site`, Scoped RBAC, and History). Live status pushes from GitHub Webhooks and freeze changes stream one-way over **SSE** (`GET /api/events`) with `SetWriteDeadline(time.Time{})` and 25-second `: ping` heartbeats.
+- **GitHub App + ETag cache:** `internal/github` mints 1-hour installation tokens from `<data>/secrets/github-app-<login>.pem` (`0600`), falling back to fine-grained PAT (`github-<login>.token`) for legacy accounts. All GET calls still use `ETag` (`304 Not Modified`) + in-memory freshness cache. Polling drops to a 60-second reconciliation fallback when SSE is active.
+- **OpenBao KV v2 bridge (no stored secrets):** `internal/openbao` reads KV v2 values into memory using AppRole or write-only token (`<data>/secrets/openbao.token`, `0600`), seals with `nacl/box.SealAnonymous`, pushes to GitHub, and discards plaintext immediately.
+- **3-Domain Workflow Engine:** `Designer (Svelte Flow) -> IR JSON -> Compiler (Go, actionlint, go-udiff, SHA pinning, permissions: {}) -> GitHub PR + Check Run`.
 
 ### What is stored, and what is not
 
-Stored today (FN0–FN9): **buttons, users, apps, accounts and the audit**. Under OD-50 (FN10–FN13), the tool also stores **encrypted vault items/targets** and **canvas layouts/templates** — **never a copy of workflow YAML** (the repository's `.yml` stays the source of truth). Everything else is read from GitHub when it is shown.
+`workflow-node` stores **no secret values** (OpenBao owns them, OD-58) and **no full workflow logs** (failed-step log tails are streamed on-demand in memory with a strict size cap, OD-61).
 
 | Table | Holds |
 |---|---|
-| `users`, `sessions`, `totp` | as in `infra-node` |
-| `accounts` | a GitHub account or organisation the tool can reach (`login`), and when its token was last set. The token itself is a file in `secrets/`, never in the database |
+| `users`, `sessions`, `totp` | local users (`bcrypt`), SHA-256 session hashes, mandatory TOTP (`totp_last_step`) |
+| `user_app_roles` | *(FN11, OD-57)* scoped per-app and per-environment roles (`viewer`, `operator`, `maintainer`) |
+| `accounts` | GitHub account/org login, `auth_type` (`pat` \| `github_app`), `app_id`, `installation_id`, `webhook_secret_set`, `token_set_at` (credentials live in `secrets/` `0600`) |
 | `apps` | name, `owner/repo`, display order |
-| `buttons` | app, label, workflow file, ref, inputs (JSON, see below), who may press it (`operator` or `admin`), *strong confirm* (type the app name, for production), and `gated` (FN9) |
-| `dispatches` | who pressed which button, when, with which inputs and ref, the `request_id`, GitHub's answer, and the run it led to (`run_id`, URL), once found |
-| `history` | every change and every refusal: logins, users, tokens, apps, buttons, dispatches, downloads, vault/workflow writes |
-| `vault_items`, `vault_targets` | *(FN10, OD-50)* vault secrets (AES-256-GCM ciphertext; master key `secrets/vault.key` `0600`) and variables, plus per-app push targets and state |
-| `workflow_layouts`, `workflow_templates` | *(FN11, FN13, OD-50)* saved canvas node coordinates per file/job and admin-saved reusable job fragments |
+| `buttons` | app, label, workflow file, ref, inputs (JSON), `role`, `env_scope` (`staging`/`production`), `strong_confirm`, `gated` |
+| `dispatches` | button press audit, `request_id`, GitHub answer, correlated `run_id` and URL |
+| `history` | immutable audit log of every change, override, freeze toggle, PR escalation, sync, and refusal |
+| `settings` | key-value settings including `factory_url`, `vault.allow_protected` (protected-name guard, OD-58), and `freeze.*` (Global Deployment Freeze) |
+| `openbao_mappings`, `openbao_sync_targets` | *(FN12, OD-58)* OpenBao KV v2 path/key -> GitHub target repo/env mapping, `last_synced_version`, `pushed_at` (metadata only, zero secret values) |
+| `workflow_irs`, `workflow_templates` | *(FN13–FN14, OD-59)* cached IR JSON + `ir_hash` + node layout per app/file, and reusable template definitions |
 
 ### Reading GitHub: polling with ETag, only while someone looks
 
 - Every GET goes through one function, `github.Get(url)`. It sends the last `ETag` as `If-None-Match`. A `304` costs nothing against the rate limit and returns the cached body.
 - A response younger than **10 s** is served from memory without asking GitHub at all, so ten open tabs cost one request.
 - There is **no background poller** in FN2–FN3. The browser refreshes what it shows every 10 s while the tab is visible (`document.visibilityState`), and every 3 s for a run that is `queued` or `in_progress`. Nobody looking means no calls.
-- The remaining rate limit (`X-RateLimit-Remaining`) is shown in Settings, and the tool slows down to 60 s refreshes below 10 %.
+- The remaining rate limit (`X-RateLimit-Remaining`) is shown in Settings, and the tool slows down to 60 s refreshes below 10 %. With a GitHub App (FN10), the limit is per installation and the hourly reset is reported instead.
 
 Budget, for the record: 10 apps refreshed every 10 s is 3 600 requests an hour at worst, under the 5 000 of a token, and most of them are `304`s.
 
@@ -130,7 +113,7 @@ GitHub's dispatch call answers `204 No Content`: it does not say which run it st
 1. The server makes a random `request_id` (16 hex characters) and stores the dispatch.
 2. `POST /repos/{owner}/{repo}/actions/workflows/{file}/dispatches` with `{"ref": <button's ref>, "inputs": {…, "request_id": <id>}}`.
 3. The workflow puts `${{ inputs.request_id }}` in its `run-name:`, which GitHub returns as the run's **`display_title`**.
-4. The server looks at `GET …/workflows/{file}/runs?event=workflow_dispatch&created=>=<press time − 1 min>` every 3 s, for up to 2 minutes, and keeps the run whose `display_title` contains the id. The dispatch row gets its `run_id` and URL.
+4. The `workflow_run` webhook (FN10) correlates it at once; without webhooks for that account, `GET …/workflows/{file}/runs?event=workflow_dispatch&created=>=<press time − 1 min>` is read every 3 s, for up to 2 minutes, and the run whose `display_title` contains the id is kept. Either way the dispatch row gets its `run_id` and URL.
 5. Not found after 2 minutes: the dispatch is marked *run not found*, with the hint "does the workflow's `run-name:` use `inputs.request_id`?".
 
 ### Safety of a button press
@@ -139,17 +122,19 @@ GitHub's dispatch call answers `204 No Content`: it does not say which run it st
 - An input may instead be **asked at press time**, with a pattern it must match (a release version: `^v?[0-9]+\.[0-9]+\.[0-9]+$`). The server checks the pattern, not the browser.
 - Every press has a confirm dialog listing app, workflow, ref and inputs. A button with **strong confirm** asks for the app's name to be typed (production deploys).
 - A second press of the same button is refused while its previous dispatch has not found its run yet (a double click). Real overlap between two deploys is prevented by the workflow's own `concurrency:` group (OD-25), not by the tool.
+- `gatePress` checks: (1) Scoped RBAC (`canApp`), (2) Global Deployment Freeze for `production`-scoped buttons, (3) Security Gate (FN9) for `gated` buttons, and (4) anti-double-click dispatch lock. Admin break-glass overrides require a 10–500 character reason, recorded in History and emitted to `infra-node`'s event feed.
 - GitHub's own refusal (an unknown input, a ref that does not exist, a workflow without `workflow_dispatch`) is shown in plain words, and lands in History.
 
 ### The token
 
-- A **fine-grained personal access token**, limited to the selected repositories:
+- **GitHub App (FN10, preferred):** one installation per owner (`accounts.auth_type = github_app`), 1-hour installation tokens minted on the server from a write-only private key (`<data>/secrets/github-app-<login>.pem`, `0600`). The App must never be granted branch-protection bypass or PR auto-approve.
+- **Fine-grained personal access token (fallback, and what FN2–FN9 use today):** limited to the selected repositories.
   - **FN2–FN9 (current):** Actions read/write, Contents read, Metadata read, Secrets read (FN6), Checks read (FN7).
-  - **FN10–FN13 (OD-50):** Actions read/write, **Contents read/write**, **Workflows read/write**, **Secrets read/write**, **Variables read/write**, Metadata read, Checks read, plus **Dependabot secrets read/write** if Dependabot targets are used. Without a write permission the matching vault/canvas write shows a hint and everything else works.
-- A fine-grained token belongs to **one** resource owner: a user or an organisation. Today every app is under the owner's personal account (private repositories included: a fine-grained token reaches the private repositories it is given). Organisations are supported from the start because it costs one small table: `accounts` holds one row per owner, each with its own token file, and an app's `owner` picks the token. Adding an organisation later is a row and a token, not a code change.
+  - **FN10–FN15:** Actions read/write, **Contents read/write**, **Workflows read/write**, **Secrets read/write**, **Variables read/write**, Metadata read, Checks read, **Pull requests read/write** (FN13 PR escalation), plus **Dependabot secrets read/write** if Dependabot targets are used. Without a write permission the matching feature shows a hint and everything else works.
+- A fine-grained token belongs to **one** resource owner: a user or an organisation. Today every app is under the owner's personal account (private repositories included: a fine-grained token reaches the private repositories it is given). Organisations are supported from the start because it costs one small table: `accounts` holds one row per owner, each with its own credential, and an app's `owner` picks the account. Adding an organisation later is a row and a credential, not a code change.
   - For an organisation, its settings must **allow fine-grained tokens**, and may require an organisation owner to **approve** each one. Until then, GitHub answers `403`/`404` and Test token says so.
-- Write-only in Settings, a `0600` file in `secrets/`. Never in the database, a log, History or an API answer (tested, as in `infra-node`).
-- **Test token** calls `GET /repos/{owner}/{repo}` for each app of that account and shows which ones it can reach. GitHub sends the token's expiry date in the `GitHub-Authentication-Token-Expiration` header; Settings shows it, and every page shows a banner 14 days before it.
+- Write-only in Settings, a `0600` file in `secrets/`, or the App's key and webhook secret files. Never in the database, a log, History or an API answer (tested, as in `infra-node`).
+- **Test token / Test App** calls `GET /repos/{owner}/{repo}` for each app of that account and shows which ones it can reach. For a PAT, GitHub sends the token's expiry date in the `GitHub-Authentication-Token-Expiration` header; Settings shows it, and every page shows a banner 14 days before. An App's installation token does not expire while the App stays installed.
 
 ### What it costs on GitHub
 
@@ -160,64 +145,74 @@ The tool itself costs nothing on GitHub: its API calls are free, and `304`s do n
 - Self-hosted runners (watched by headnode, D-83) use no minutes, if the limit is ever reached.
 - An organisation on the free plan has its own minutes and storage, separate from the personal account's.
 
-## Roles (confirmed by the owner, 2026-12-03, OD-28)
+## Roles (OD-28, extended by OD-57)
 
-Three roles, no separate *tester* role: a tester is a viewer.
+Local auth + TOTP only (no SSO yet, OD-57). Global `admin` retains full access across all apps. Non-admin users are authorized via `canApp(user, appID, envScope, action)`:
 
-| Role | Can |
+| Role | Scope & Permissions |
 |---|---|
-| **viewer** | See apps, runs, releases, security counts and History. Download release files (FN4), so a tester without a GitHub login is a viewer. |
-| **operator** | Everything a viewer can, plus press buttons marked `operator` (tests, staging, builds). |
-| **admin** | Everything, plus buttons marked `admin` (production, releases), apps and buttons, GitHub accounts and tokens, users. |
+| **viewer** | Read-only access to assigned apps, runs, releases (download APK), security counts, compliance, and History. |
+| **operator** | Viewer permissions + press buttons, cancel/re-run failed jobs, and view Canvas (read-only) within their assigned `app_id` and `env_scope` (`staging` or `all`). Cannot press `production` buttons unless granted `production` scope. |
+| **maintainer** | Operator permissions on assigned apps + edit Workflow Canvas (IR) and open PRs (subject to guardrails), without global user/system admin privileges. |
+| **admin (global)** | Full access across all apps: manage users/scopes, GitHub Apps/tokens, OpenBao mappings, Global Deployment Freeze, break-glass overrides, protected secret names, and Config-as-Code import/export. |
 
-One `can(user, action)` function on the server decides. The browser only hides buttons.
+One `can(user, action)` function on the server decides the global role; `canApp` narrows it per app and environment. The browser only hides buttons.
 
 ## Code layout
 
-```
-factory-node/ (becomes workflow-node/ at FN-R)
-  cmd/factory-node/   (cmd/workflow-node/ at FN-R) main.go (serve), service.go, user.go, password*.go
-  internal/store/     SQLite: migrations, users, sessions, totp, accounts, apps, buttons, dispatches, history
-                      + vault_items/vault_targets (FN10), workflow_layouts (FN11), workflow_templates (FN13)
-  internal/github/    client.go (token per account, ETag cache, rate limit), runs.go, dispatch.go,
-                      releases.go (FN4), artifacts.go + summary.go (FN5), secrets.go (FN6, extended FN10),
-                      failures.go (FN7), contents write / runners (FN12)
-  internal/vault/     AES-256-GCM vault + nacl/box sealing (FN10)
-  internal/workflow/  actionlint + yaml/v4 parser, AST editor, secret scan, templates (FN11–FN13)
-  internal/web/       server.go, security.go, auth.go, permissions.go, apps.go, buttons.go,
-                      runs.go, releases.go, security_summary.go, secrets.go, compliance.go, gate.go,
-                      vault.go (FN10), workflows.go (FN11–FN13), settings.go, users.go, history.go
-  web/canvas/         Svelte 5 + Svelte Flow island source (FN11–FN13, built to web/static/canvas/)
-  web/static/         index.html, app.js, style.css (headnode's style), canvas/ (committed built bundle)
-  docs/               roadmap.md, deploy.md, conventions.md
+```text
+workflow-node/ (was factory-node/ until FN-R)
+  cmd/workflow-node/   main.go (serve), service.go, user.go, password*.go
+  internal/store/      SQLite migrations (v1..v18), users, sessions, totp, rbac, accounts,
+                       apps, buttons, dispatches, history, settings, openbao_mappings, workflows
+  internal/github/     client.go (GitHub App JWT/installation token + PAT fallback, ETag cache),
+                       webhooks.go, checks.go (Check Runs), runs.go (cancel/rerun/compare),
+                       logs.go (bounded failed-step tail), dispatch.go, releases.go,
+                       artifacts.go, summary.go, secrets.go (nacl/box), failures.go, pr.go
+  internal/openbao/    client.go (thin net/http KV v2 + AppRole/token auth, zero SDK bloat)
+  internal/workflow/   ir.go (IR schema + hash), compiler/ (IR -> deterministic YAML + go-udiff),
+                       linter.go (actionlint + security rules + SHA pin check),
+                       guardrails.go (branch protection + CODEOWNERS readiness), templates.go
+  internal/web/        server.go, security.go, auth.go, permissions.go, sse.go, webhooks.go,
+                       metrics.go, feed.go (for infra-node), apps.go, buttons.go, runs.go,
+                       inbox.go, matrix.go, releases.go, security_summary.go, secrets.go,
+                       openbao.go, compliance.go, gate.go, freeze.go, workflows.go,
+                       config_io.go, users.go, history.go
+  web/frontend/        Svelte 5 + TypeScript + Vite + Svelte Flow + Lucide SPA source (full UI, FN11+)
+  web/static/dist/     Committed Vite production bundle embedded via web/embed.go
+  docs/                roadmap.md, deploy.md, conventions.md
 ```
 
-- **One package per thing that talks to the outside**: `store` (the database), `github` (the API), `web` (the browser). No interfaces: tests of `internal/github` point the client's base URL at an `httptest.Server` that plays GitHub.
-- **Copied, not shared**, from `infra-node`: `security.go`, login, sessions, TOTP, `can()`, `service install`, the History page, kept in step by `otherDashboard/kit/` (`kitcheck`, OD-36). The tools share no Go module, so each one can change without breaking the other (OD-23's reasoning).
-- **YAML in the repository is the source of truth (OD-50).** From FN11 onwards, workflow files are parsed server-side with `actionlint` + `go.yaml.in/yaml/v4` (replacing OD-28's earlier "No YAML parser" rule); the DB stores only node layout positions and templates, never a copy of workflow YAML.
+- **One package per thing that talks to the outside**: `store` (the database), `github` (the API), `openbao` (the secret store), `web` (the browser). No interfaces: tests of `internal/github` point the client's base URL at an `httptest.Server` that plays GitHub.
+- **Go side copied, not shared**, from `infra-node`: `security.go`, login, sessions, TOTP, `can()`, `service install`, the History page, kept in step by `otherDashboard/kit/` (`kitcheck`, OD-36). The web pages step out of the kit's vanilla regions at FN11 (OD-60). The tools share no Go module, so each one can change without breaking the other (OD-23's reasoning).
+- **IR, not arbitrary YAML, is what the canvas edits (OD-59).** The compiled `.github/workflows/*.yml` in the repository is the result; the IR JSON is committed beside it in `.workflow-node/`, and every compiled file carries its `ir_hash`. Legacy files that the canvas did not make stay readable, parsed with `actionlint`, and are escalated as PRs.
 
 ## Rules for every agent (on top of `plans/README.md` and `plans/07-workflow-node.md`)
 
-- Work only in `otherDashboard/factory-node/` (`workflow-node/` at FN-R), and on the active milestone only. (Exception: FN-R updates `otherDashboard/kit/kit.json` and `otherDashboard/logo/` as listed in `plans/07-workflow-node.md`.) Decisions go to `otherDashboard/decisions.md` (the next free `OD-xx`). Never edit headnode, `infra-node`, `orchestra-node`, or shared `kit/` files.
+- Work only in `otherDashboard/factory-node/` (`workflow-node/` at FN-R), and only on the active milestone. (Exception: FN-R/FN11 updates `otherDashboard/kit/kit.json` and `otherDashboard/logo/`.) Decisions go to `otherDashboard/decisions.md` (`OD-xx`). Never edit `headnode`, `infra-node`, `orchestra-node`, or shared `kit/` files.
 - Read headnode's `CLAUDE.md`, `docs/principles.md` and `docs/design.md` as the style guide only.
-- Do not run `go`, `git`, `npm`, `node` or other terminal commands. End each milestone with the exact PowerShell commands for the owner, and what they should print (including spikes and canvas island builds).
-- Every `/api/*` route except login checks the session and the role. Every change checks `Origin` and `Sec-Fetch-Site`.
-- No local commands at all: the tool runs no `gh`, `git` or shell. GitHub is reached only through `net/http`.
-- Tokens and vault secret values are never written to the database (plaintext), a log, History, an error or an API answer. Tests check this.
-- Everything from GitHub is **data**: names, titles, release notes, workflow YAML fields and summaries are shown as text (`textContent`, never `{@html}` or `innerHTML`).
+- Do not run `go`, `git`, `npm`, `node`, or terminal commands. End each milestone with exact PowerShell/shell verification commands for the owner (`go vet ./...`, `go test -race ./...`, `npx svelte-check`, `npm run check:dist`, `kitcheck`) and the expected output.
+- Every `/api/*` route except login and `POST /api/webhooks/github` (HMAC-verified, OD-56) checks session and Scoped RBAC. Every state-changing request checks `Origin` and `Sec-Fetch-Site`.
+- No local commands at all: never execute local `gh`, `git`, or shell binaries from the Go server. All GitHub and OpenBao calls use `net/http`. Structured logging with Go stdlib `log/slog`.
+- Tokens, GitHub App private keys, webhook secrets, OpenBao credentials, and OpenBao secret values are **never** written to SQLite, logs, History, errors, or API responses. Tests check this.
+- **PR only, never a direct push to the default branch** from the canvas (OD-59). The compiler always emits least-privilege `permissions: {}` and 40-character SHA pins.
+- Everything from GitHub is **data**: names, titles, release notes, workflow YAML fields and summaries are shown as text. In the Svelte app: no `{@html}`, no `eval`/`new Function`, and the CSP stays `default-src 'self'`.
 
 ## Dependencies
 
-**Base (OD-28):**
-1. **`golang.org/x/crypto`** for `bcrypt` (and `nacl/box` sealing in FN10).
-2. **`modernc.org/sqlite`** for storage (pure Go, no cgo).
+**Go (pure Go, no CGO):**
+1. `golang.org/x/crypto` (`bcrypt`, `nacl/box` sealing)
+2. `modernc.org/sqlite` (pure-Go SQLite)
+3. `github.com/rhysd/actionlint` (workflow AST parsing and linting, FN13)
+4. `go.yaml.in/yaml/v4` (deterministic YAML encoding/validation, FN13; fallback `goccy/go-yaml` if S1 requires)
+5. `github.com/aymanbagabas/go-udiff` (unified diff generation for PR previews and manual-drift inspection, FN13)
 
-**Approved for OD-50 (subject to spikes S0 and S1 passing):**
-3. **`github.com/rhysd/actionlint`** for server-side workflow parsing, positions, and validation (FN11–FN12).
-4. **`go.yaml.in/yaml/v4`** (`github.com/yaml/go-yaml`) for comment-preserving YAML AST edits and encoding (FN11–FN12; fallback `goccy/go-yaml` or surgical byte-range patch if S1 requires).
-5. **Canvas island npm dev dependencies** (`web/canvas/` only; built bundle committed to `web/static/canvas/`, so VPS `start.sh` needs Go only): `svelte` (5), `vite`, `@xyflow/svelte`, `@dagrejs/dagre`.
+GitHub and OpenBao are plain HTTPS and JSON: `net/http` and `encoding/json`. GitHub App JWTs: stdlib `crypto/rsa`. Zip files of artifacts (FN5): `archive/zip`. No `go-github`, `hashicorp/vault/api` / `openbao/api`, `prometheus/client_golang`, or `golang-jwt/jwt`.
 
-GitHub's API is plain HTTPS and JSON: `net/http` and `encoding/json`. Zip files of artifacts (FN5): `archive/zip`.
+**Frontend build-time only (`web/frontend/`, committed to `web/static/dist/`; VPS installs need Go only):**
+6. `svelte` (5), `vite`, `@sveltejs/vite-plugin-svelte`, `typescript`, `svelte-check` (compile-time API/IR/SSE type safety)
+7. `@xyflow/svelte`, `@dagrejs/dagre` (Workflow Canvas graph & layered layout)
+8. `lucide-svelte` (tree-shaken SVG icons, pinned lockfile, `npm ci`)
 
 ---
 
@@ -315,7 +310,7 @@ factory-node does not redraw what GitHub already shows well, such as a run's job
 
 ## FN7: Why it failed, on the card
 - [x] A failed run on a card, the App page or the pressed button's dispatch shows its **jobs as chips** (`test ✓ · build ✗ · deploy –`), from `GET /repos/{o}/{r}/actions/runs/{id}/jobs`. Each chip links to that job on GitHub.
-- [x] The failed job's **first error**: GitHub's check-run annotations for that job (`GET /repos/{o}/{r}/check-runs/{job_id}/annotations`), filtered to level `failure`. The tool shows only the first message, cut to 300 characters, as text, plus "+N more" with a link to GitHub. Logs are never fetched (After the MVP: "Not here, ever").
+- [x] The failed job's **first error**: GitHub's check-run annotations for that job (`GET /repos/{o}/{r}/check-runs/{job_id}/annotations`), filtered to level `failure`. The tool shows only the first message, cut to 300 characters, as text, plus "+N more" with a link to GitHub. Logs are never fetched (FN15's on-demand failed-step tail is bounded and memory-only; full archiving is "Not here, ever").
 - [x] Both are asked **only for failed runs** and only when shown, through the ETag cache. A finished run never changes, so its jobs and annotations are kept in memory by run id, as FN5 keeps summaries.
 
 **Done when:**
@@ -379,7 +374,7 @@ main ──●────────●─────────────
 
 ## FN9: Compliance and the security gate
 - [x] **Compliance** page, admin and viewer:
-  - for each app, the `Sancaaa/pipelines` workflows it calls and at which version. The tool finds them in the app's workflow files (Contents read, FN3) by a text match on `uses: Sancaaa/pipelines/.github/workflows/<file>@<sha>  # <tag>`, with no YAML parser;
+  - for each app, the `Sancaaa/pipelines` workflows it calls and at which version. The tool finds them in the app's workflow files (Contents read, FN3) by a text match on `uses: Sancaaa/pipelines/.github/workflows/<file>@<sha>  # <tag>`, with no YAML parser (FN13's compiler may later read it with `actionlint`; that is optional);
   - whether a newer `pipelines` release exists (`GET /repos/Sancaaa/pipelines/releases/latest`);
   - apps that do not call the standard `security.yml` are flagged.
 - [x] **Security gate** on buttons:
@@ -395,75 +390,107 @@ main ──●────────●─────────────
 
 ---
 
-## OD-50: Canvas workflow editor, encrypted secret vault, and rename to `workflow-node` (`plans/07-workflow-node.md`)
+## Revised plan: OD-56 to OD-61 (amend OD-50)
 
-Full implementation details, data schemas, API routes and constraints live in [`otherDashboard/plans/07-workflow-node.md`](../../plans/07-workflow-node.md) and **OD-50** in [`otherDashboard/decisions.md`](../../decisions.md).
+Milestones S0–S1, FN9b, FN-R keep their order. From FN10 on, the production-readiness revisions of **OD-56 to OD-61** replace OD-50's FN10–FN13: GitHub App and webhooks (OD-56), scoped RBAC and freeze (OD-57), OpenBao instead of the built-in vault (OD-58), IR + compiler + PR-only escalation (OD-59), a full Svelte SPA (OD-60), and daily DevOps QoL (OD-61). The spec text is `spec_workflow_node_v2.md`, not yet filed under `plans/`.
 
-## S0 & S1 — Spikes (before anything else)
+## S0 & S1 — Spikes (updated for OD-59 & OD-60)
 Throw-away experiments in `spikes/` (separate `go.mod` / `package.json`), run by the owner and summarized in `spikes/REPORT.md`.
-- [ ] **S0 (`spikes/s0-canvas/`):** Vite + Svelte 5 + `@xyflow/svelte` + `@dagrejs/dagre` (6 job nodes, `needs` edges, custom node with `nodrag` inputs, side panel) embedded in a Go server with `internal/web/security.go`'s exact CSP (`default-src 'self'`).
-- [ ] **S1 (`spikes/s1-yaml/`):** `actionlint.Parse` + `go.yaml.in/yaml/v4` (vs `goccy/go-yaml`) no-op round trip, single-field edits, and `actionlint.Lint` across `docs/conventions.md` examples and the owner's workflow fixtures.
+- [ ] **S0 (`spikes/s0-svelte-spa/`):** Svelte 5 + TypeScript + Vite SPA + `@xyflow/svelte` + `@dagrejs/dagre` + `lucide-svelte` embedded in Go with `internal/web/security.go`'s exact CSP (`default-src 'self'`), verifying zero CSP violations, `npx svelte-check`, SPA fallback routing, bundle size, `npm audit`, and build time.
+- [ ] **S1 (`spikes/s1-ir-compiler/`):** Go IR JSON -> deterministic YAML compiler + `actionlint.Parse` / `actionlint.Lint` + `go.yaml.in/yaml/v4` + `go-udiff` across `docs/conventions.md` fixtures and `Sancaaa/pipelines` callers, listing `go mod graph` transitive modules.
 
-**Done when:** S0 runs with zero CSP violations (`spikes/REPORT.md` records bundle size, `npm ls --all` count, `npm audit`, build time), and S1 passes round-trip/edit checks (or proposes fallback) and lists `go mod graph` transitive modules for owner approval.
+**Done when:** S0 runs with zero CSP violations (`spikes/REPORT.md` records bundle size, `npm ls --all` count, `npm audit`, build time) and S1 proves deterministic compilation + `actionlint` validation + clean unified diffs with acceptable transitive dependencies, listing `go mod graph` modules for owner approval.
 
-## FN9b — Remove FN8's commit trail
-- [ ] Remove the commit trail section from the App page, its extra `head_sha` grouping/routes, tests, and doc references while keeping FN8's "Where each version is" (`/api/apps/{id}/versions`, environment/version line, "N behind", deploy `run-name:` parsing).
+### FN9b — Remove FN8's commit trail
+- [ ] Remove the commit trail section from the App page, its `head_sha` trail grouping/routes, tests, and doc references while keeping FN8's "Where it runs" (`/api/apps/{id}/versions`, environment/version line, "N behind").
 - [ ] Re-narrow the App page run list if it was widened to 100 runs solely for the trail (keep the 100-run read for `/versions`).
 
-**Done when:** the App page has no commit trail, "Where each version is" and "N behind" still work, and `go test ./...` passes.
+**Done when:** the App page has no commit trail, "Where it runs" still works, and `go test -race ./...` passes.
 
-## FN-R — Rename `factory-node` → `workflow-node` and migrate existing VPS install
-- [ ] Rename folder, Go module (`workflow-node`), `cmd/workflow-node/`, binary, service user, systemd unit (`workflow-node.service`), data dir (`/var/lib/workflow-node`), DB (`workflow-node.db`), `TOTPIssuer` (`workflow-node`), logos (`workflow-node-*.svg`), `start.sh`, `deploy/Caddyfile`, docs (`workflow.example.com` / `workflow.sanca.site`). Keep internal `factory_url` settings key and `FN` milestone prefix unchanged.
-- [ ] Update `otherDashboard/kit/kit.json` (the only file outside this tool touched here) so `kitcheck` reports `0 to fix`.
-- [ ] Add idempotent legacy migration in `start.sh` & `service install` (`factory-node` → `workflow-node`, moving `/var/lib/factory-node` and renaming `factory-node.db*`), plus `start.sh caddy-redirect factory.sanca.site workflow.sanca.site` (`301` redirect for 30 days).
+### FN-R — Rename `factory-node` → `workflow-node` and migrate VPS install
+- [ ] Rename folder, Go module (`workflow-node`), `cmd/workflow-node/`, binary, service user, systemd unit (`workflow-node.service`), data dir (`/var/lib/workflow-node`), DB (`workflow-node.db`), `TOTPIssuer` (`workflow-node`), logos (`workflow-node-*.svg`), `start.sh`, `deploy/Caddyfile`, and docs (OD-50).
+- [ ] Keep the internal `factory_url` settings key and the `FN` milestone prefix unchanged.
+- [ ] Update `otherDashboard/kit/kit.json` so Go backend kit checks report `0 to fix`.
+- [ ] Add idempotent legacy migration in `start.sh` & `service install` (`factory-node` → `workflow-node`, moving `/var/lib/factory-node` and renaming `factory-node.db*`), plus `start.sh caddy-redirect factory.sanca.site workflow.sanca.site` (`301` for 30 days).
 
-**Done when:** `go vet ./...`, `go test ./...`, and `kitcheck` (`0 to fix`) pass; `grep -ri factory` in this tool's folder shows history notes only; on the VPS (or copy), existing users/TOTP/History/tokens survive the move and `factory.sanca.site` redirects `301` to `workflow.sanca.site`.
+**Done when:** `go vet ./...`, `go test -race ./...`, and `kitcheck` pass; existing users/TOTP/History/tokens survive the VPS move; `factory.sanca.site` redirects `301` to `workflow.sanca.site`.
 
-## FN10 — Encrypted one-way secret & variable vault
-- [ ] Migrations for `vault_items` (secrets encrypted via AES-256-GCM with `<data>/secrets/vault.key` `0600` created at first use; variables plaintext), `vault_targets` (`actions` / `dependabot`), and `vault.allow_protected` setting; protected-name guard (`KEYSTORE`, `SIGNING`, `SIGN_KEY`, `GPG`, `PRIVATE_KEY`) refused by default.
-- [ ] `internal/github`: `RepoPublicKey`, `PutSecret`, `DeleteSecret` (using `golang.org/x/crypto/nacl/box.SealAnonymous`), plus Actions Variables and Dependabot secrets endpoints.
-- [ ] Admin-only `GET/POST/PUT/DELETE /api/vault/...` with password re-check on every change, sequential per-target push, drift detection (`changed on GitHub` / `missing` via FN6 `updated_at` vs `pushed_at`), History logging (names/targets only), and **Vault** UI page + links from FN6 Secrets page.
+### FN10 — GitHub App authentication, inbound webhooks, SSE & `infra-node` event feed (OD-56)
+- [ ] SQLite migration v13: extend `accounts` (`auth_type`, `app_id`, `installation_id`, `webhook_secret_set`).
+- [ ] `internal/github/app_auth.go`: RS256 JWT generation (stdlib `crypto/rsa`), 1-hour installation token exchange & caching, write-only `.pem` and webhook secret storage (`0600`), seamless fallback to existing PAT accounts.
+- [ ] `internal/web/webhooks.go`: `POST /api/webhooks/github` with strict HMAC-SHA256 verification (`X-Hub-Signature-256`) handling `workflow_run`, `workflow_job`, `deployment_status`, and `pull_request`; invalid signatures are `401` and land in History; instant `request_id` dispatch correlation and cache invalidation.
+- [ ] `internal/web/sse.go`: authenticated `GET /api/events` SSE hub (`SetWriteDeadline(time.Time{})`, 25 s `: ping` heartbeat) broadcasting run/freeze/sync updates; browser polling slows to a 60 s fallback when SSE is connected.
+- [ ] `internal/web/metrics.go` & `internal/web/feed.go`: plain-text Prometheus `/metrics` (zero external metrics SDK) and authenticated `/api/events/feed` for **`infra-node`'s separate notification bot** (failure, freeze, gate override events).
 
-**Done when:** a secret pushed once to three apps works in GitHub Actions across all three; one failing repo doesn't block others; manual edit on GitHub flags *changed on GitHub* and *Push* restores it; protected names are refused unless toggled on; tests verify ciphertext uniqueness, AAD binding, and zero secret values in API/DB/logs/History/DOM.
+**Done when:** a GitHub App authenticates without a PAT, triggering a run on GitHub updates the dashboard in under 3 seconds via webhook + SSE with near-zero rate-limit burn, bad webhook signatures return `401`, and `infra-node`'s bot can read structured events from `/api/events/feed`.
 
-## FN11 — Workflow YAML parser and read-only canvas
-- [ ] Pure `internal/workflow` package (`Parse`, secret/var expression scan ignoring `GITHUB_TOKEN`, layered `needs:` auto-layout) tested against S1 fixtures in `testdata/`.
-- [ ] `GET /api/apps/{id}/workflows`, `GET /api/apps/{id}/workflows/{file}`, and `PUT .../layout` (`workflow_layouts` table, admin) with FN7 run-status overlay and vault/FN6 secret status chips (`present`/`missing`).
-- [ ] Svelte 5 + Svelte Flow island (`web/canvas/` → committed `web/static/canvas/`, `npm run check:dist`) loaded only on App → Workflows: read-only graph, node details & raw job YAML box, parse-error display with line numbers, and drag-to-save-layout only.
+### FN11 — Scoped RBAC, Global Deployment Freeze & Full Svelte 5 SPA cutover (OD-57, OD-60)
+- [ ] SQLite migrations v14–v15: `user_app_roles` (`user_id`, `app_id`, `env_scope`, `role`), `buttons.env_scope`, and `settings` keys for Global Deployment Freeze (`freeze.*`). Existing non-admin users get an explicit mapping (or explicit global fallback) in `migrations.go`.
+- [ ] `internal/web/permissions.go` & `internal/web/gate.go`: enforce `canApp(user, appID, envScope, action)` across all app/button/run endpoints and enforce Global Deployment Freeze on `production`-scoped buttons with audited admin break-glass override.
+- [ ] Full Svelte 5 + TypeScript + Vite SPA in `web/frontend/` (with `lucide-svelte` icons and a Vite dev proxy to `:8100`) built to `web/static/dist/` (`npx svelte-check`, `npm run check:dist`, embedded via `web/embed.go`, SPA fallback in `server.go`), migrating all existing pages (Login/TOTP, Overview, App Detail, Buttons, Releases, Security, Compliance, Users, Profile, History, Settings + Freeze toggle) and subscribing to the `/api/events` SSE store.
+- [ ] Remove legacy vanilla `app.js`, and take `workflow-node`'s web regions out of `otherDashboard/kit/kit.json` with a reason (OD-36/OD-60), keeping the Go backend entries at `0 to fix`.
 
-**Done when:** real repo workflows render matching GitHub's job graph, manual edits on GitHub appear on reload, broken YAML shows its line error, run overlay colours the latest run, missing secrets link to the vault, and idle tabs make only `304`s.
+**Done when:** an operator scoped to App A (`staging`) receives `403` on App B and on App A's `production` button; enabling Global Freeze blocks all production deploys with the freeze message until overridden by admin with a reason; `npx svelte-check` passes and the entire UI runs cleanly as a single Svelte 5 SPA embedded in the Go binary with zero CSP violations.
 
-## FN12 — Canvas editing, `actionlint`, diff preview & repo write
-- [ ] Server-side AST edit operations (`set_job_field`, `add_job`, `remove_job`, `rename_job`, `set_needs`, step CRUD/reorder, `set_trigger`, raw job/file) guarded by read `sha`, validated by `actionlint.Lint` (errors block, warnings shown) + OD-29 security lint warnings.
-- [ ] `POST .../write` verifying previewed text hash and writing via Contents API `PUT` with automatic message (`chore(workflow-node): update <file>`) — no commit history in UI; `409` reloads canvas; first-write password re-check; History `workflow.write` (no file text).
-- [ ] Full job/step/call forms (`action.yml` input discovery with fallback, `workflow_call` forms, runner label dropdown, SHA pin/bump helpers, and *button-ready* switch for FN3 `request_id`/`run-name:`/`concurrency:`).
+### FN12 — OpenBao KV v2 one-way secret & variable bridge (OD-58)
+- [ ] SQLite migration v16: `openbao_mappings` and `openbao_sync_targets` (metadata only: mount, path, key, target type `actions|dependabot|variable`, `last_synced_version`, `pushed_at`, `synced_by`), plus the `vault.allow_protected` setting. No `vault_items` / `vault_targets` / `secrets/vault.key`.
+- [ ] `internal/openbao/`: thin `net/http` client for OpenBao KV v2 read + metadata + AppRole/token auth (`<data>/secrets/openbao.*` `0600`, write-only).
+- [ ] `internal/github/secrets.go`: `RepoPublicKey`, `PutSecret` (`nacl/box.SealAnonymous`), `DeleteSecret`, plus Actions Variables and Dependabot Secrets endpoints.
+- [ ] Admin-only `/api/openbao/...` endpoints with password step-up, protected-name guard (`KEYSTORE`, `SIGNING`, `SIGN_KEY`, `GPG`, `PRIVATE_KEY`), per-target push results, drift status (**OpenBao newer**, **changed on GitHub**, **missing**), and a Svelte **Secrets / OpenBao** page linked from FN6.
+- [ ] `docs/deploy.md`: OpenBao connection and a least-privilege read-only policy.
 
-**Done when:** form edits on a test repo produce minimal diffs, write cleanly, and run green on GitHub; concurrent edits on GitHub are rejected (`409`) and reloaded; invalid `needs` is blocked by `actionlint`; FN3 buttons still work with *button-ready* enabled.
+**Done when:** syncing a secret from OpenBao KV v2 pushes it to 3 target repos cleanly; updating the secret in OpenBao flags *OpenBao newer*; editing on GitHub flags *changed on GitHub*; protected names are blocked unless toggled on; tests verify zero plaintext secret values in SQLite, logs, History, API responses, or DOM.
 
-## FN13 — Templates, new workflows & multi-repo apply
-- [ ] Embedded templates (`ci-go`, `ci-node`, `ci-android`, `container-build-push`, `deploy-ssh`, and `Sancaaa/pipelines` callers `release-android` & `security` resolved to latest release SHA), plus admin **Save as template** (`workflow_templates` table) and **New workflow** picker for empty repos.
-- [ ] Bulk apply across selected apps (**Add a template** and **Bump a pin everywhere**) with per-repo diff checkboxes and independent `PUT` results.
+### FN13 — Workflow IR, 3-Domain Compiler, Canvas Designer & PR-only escalation (OD-59)
+- [ ] SQLite migration v17: `workflow_irs` (app, file, IR JSON, `ir_hash`, layout coordinates).
+- [ ] `internal/workflow/`:
+  - **IR Schema (`ir.go`):** typed triggers, jobs, `needs:` edges, reusable workflow callers, pinned action steps, and layout positions.
+  - **Compiler (`compiler/`):** deterministic IR -> YAML with the `# Generated by workflow-node | ir_hash: sha256:...` header, unified diff via `go-udiff`, mandatory top-level `permissions: {}` (least-privilege per-job grants only), mandatory 40-char commit SHA pinning for third-party actions, and the *button-ready* switch (`workflow_dispatch`, `request_id`, `run-name:`, `concurrency:`).
+  - **Linter & Guardrails (`linter.go`, `guardrails.go`):** `actionlint.Lint` + security rules (script injection `${{ github.event... }}` in `run:`, `write-all`, unpinned actions) + Repo Readiness Check (Branch Protection/Rulesets, Required Reviews, `.github/CODEOWNERS` for `/.github/workflows/`).
+- [ ] `internal/github/pr.go`: branch creation (`workflow-node/<file>-<ts>`), commit YAML + `.workflow-node/<file>.ir.json`, and **Pull Request** creation with YAML diff + lint report (never direct push to default branch). Include manual-drift detection (`ir_hash` mismatch) and a one-click **"Bootstrap Guardrails PR"** for `.github/CODEOWNERS`.
+- [ ] Svelte Flow Canvas page (`web/frontend/`): edit IR visually (jobs/edges/typed forms + plain-text unified diff preview + Repo Readiness badge). If Repo Readiness warnings exist on personal-account repos, explicit admin confirmation (logged to History) is required before opening the PR.
+- [ ] Legacy unmanaged workflow files stay viewable (read-only, parsed with `actionlint`) and can be imported into IR or escalated as PRs.
 
-**Done when:** a new repo gets CI + security + container workflows from templates and runs green; bulk pin bump updates ticked repos cleanly while leaving unticked ones untouched; saved custom templates insert with prompted parameters.
+**Done when:** designing a pipeline on the Canvas compiles valid, SHA-pinned, least-privilege YAML and opens a clean PR on GitHub; manual edits on GitHub trigger a *manual drift* warning with unified diff before overwriting; `actionlint` errors block PR creation; missing CODEOWNERS/Branch Protection shows a warning badge and requires admin confirmation.
+
+### FN14 — Templates, `Sancaaa/pipelines` callers, bulk PR apply & PR Check Run validator (OD-59)
+- [ ] SQLite migration v18: `workflow_templates` (admin-saved IR templates with declared parameters).
+- [ ] Built-in IR templates (`ci-go`, `ci-node`, `ci-android`, `container-build-push`, `deploy-oidc`, and `Sancaaa/pipelines` thin callers `security` & `release-android` auto-resolved to the latest release 40-char SHA).
+- [ ] **Bulk PR Apply:** apply a template or bump an outdated action / `Sancaaa/pipelines` SHA pin across multiple selected apps, previewing per-repo unified diffs and opening independent PRs per repo.
+- [ ] **GitHub App Check Run Validator (`internal/github/checks.go`):** on `pull_request` webhooks touching `.github/workflows/**`, run server-side `actionlint` + security lint rules and publish a native GitHub Check Run (`workflow-node/validate`) with line annotations directly on the PR.
+
+**Done when:** a new repository receives CI + security + container workflows via template PRs and runs green; bulk pin bump opens clean PRs across ticked repos; opening a PR with an unpinned action or script injection fails the `workflow-node/validate` Check Run on GitHub.
+
+### FN15 — Daily DevOps QoL: Failure Inbox, Run Controls, Env Matrix, Quick Rollback & Config-as-Code (OD-61)
+- [ ] **Run controls:** `POST /api/apps/{id}/runs/{run_id}/cancel` and `/rerun-failed` (Scoped RBAC).
+- [ ] **Unified Failure Inbox & bounded log tail:** cross-repo view of all failed runs, repo filters, **Bulk Re-run Failed**, and an on-demand failed-step log viewer (`internal/github/logs.go`, memory-only with size cap, highlights `##[error]`, never persisted).
+- [ ] **Environment & Drift Matrix + Quick Rollback:** cross-repo `App × Environment` table showing live version/commit, *"N commits ahead of Prod"* (GitHub Compare API, ETag-cached), and **Quick Rollback** button triggering the app's deploy workflow with the previous known-good version (respecting Strong Confirm, Scoped RBAC, and Freeze).
+- [ ] **Command Palette (`Cmd+K`)** in Svelte for keyboard-first navigation and quick actions.
+- [ ] **Config-as-Code (`workflow-node.yaml`):** admin export/import endpoint (`internal/web/config_io.go`) for `apps`, `buttons`, `user_app_roles`, and `openbao_mappings` (zero secrets/credentials exported).
+
+**Done when:** failing runs across 2+ repos appear in the Failure Inbox with readable error logs and recover via Bulk Re-run; the Environment Matrix shows accurate commits-ahead counts and executes a Quick Rollback; exporting `workflow-node.yaml` and importing it into a fresh DB reproduces all apps, buttons, scopes, and OpenBao mappings cleanly.
 
 ---
 
 ## After the MVP (not scheduled)
-- Rerun and cancel buttons (OD-25 left them out of stage 1).
+- SSO / OIDC login (Google Workspace, GitHub OAuth, Okta) with external team-to-scope mapping (OD-57 defers it).
 - Several apps in one repository (a monorepo), told apart by a path filter on their runs. Today two apps may point at the same repository, but each shows all of its runs.
 - A merged **Runs** page: every app's runs in one timeline.
 - GitHub Environments with required reviewers as a second gate for production, if the plan of the repositories allows it.
-- Pull-request write mode (for branch-protected repositories) and a test-run dispatch button on a chosen branch (OD-50).
+- A test-run dispatch button on a chosen branch.
+- Multi-node High Availability (PostgreSQL + distributed lock/broker).
 - Ready-made vulnerability tracking (Dependency-Track fed by `syft`), linked, not built (OD-25).
-- Not here, ever: commit history in the UI, logs copied from GitHub, APKs stored by the tool, notifications (headnode's Builds alerts, D-83).
+- Not here, ever: commit history in the UI, logs copied from GitHub, APKs stored by the tool, secret values stored at rest (OpenBao owns them), direct push to the default branch from the canvas, or built-in Slack/Discord/Telegram alerting (`infra-node`'s bot owns notifications).
 
 ---
 
-## Answered by the owner (2026-12-03, OD-28; updated 2026-12-11, OD-50)
-1. Hosting like headnode, `infra-node` and `orchestra-node`, at `factory.sanca.site` (moving to `workflow.sanca.site` in FN-R; `workflow.example.com` in docs); port `127.0.0.1:8100`.
-2. Base dependencies (`golang.org/x/crypto`, `modernc.org/sqlite`), extended under OD-50 (subject to S0–S1) with `actionlint`, `go.yaml.in/yaml/v4`, and dev-only npm packages for the Svelte canvas island.
+## Answered by the owner (2026-12-03, OD-28; updated 2026-12-11, OD-50; updated 2026-12-13, OD-56 to OD-61)
+1. **Hosting:** same VPS at `workflow.sanca.site` (moving there in FN-R; `workflow.example.com` in docs), `127.0.0.1:8100`, Caddy reverse proxy (now also forwarding `POST /api/webhooks/github`).
+2. **GitHub integration:** GitHub App primary (installation tokens + webhooks + Check Runs), PAT kept as fallback; live UI updates via **SSE** alongside REST API.
 3. APK downloads come from GitHub (a redirect to its short-lived address).
-4. Personal account today; organisations supported through `accounts`, since the cost is small. Some repositories are private, which a fine-grained token handles.
-5. Three roles (viewer, operator, admin); a tester is a viewer (canvas requires `operator` or `admin`; editing and the vault require `admin`).
-6. Login, sessions and TOTP copied from `infra-node` and kept in sync via `otherDashboard/kit/`: agreed. TOTP follows OD-22.
-7. YAML in each repository stays the source of truth; the canvas edits it via server-side AST + `actionlint`, and the encrypted vault pushes secrets/variables one way to GitHub (OD-50).
+4. Personal account today; organisations supported through `accounts`, since the cost is small.
+5. **Notifications:** handled by **`infra-node`'s separate bot** reading `workflow-node`'s `/api/events/feed` and `/metrics`.
+6. Login, sessions and TOTP copied from `infra-node` and kept in sync via `otherDashboard/kit/` (Go side). TOTP follows OD-22. **Auth & RBAC:** local auth + TOTP (no SSO yet), extended with **Scoped RBAC** (per-app, per-env) and **Global Deployment Freeze**.
+7. **Secrets:** **OpenBao (KV v2)** one-way sync bridge; `workflow-node` holds no secret values at rest.
+8. **Workflow Canvas:** **IR + 3-domain separation** (Designer -> Compiler + `go-udiff` -> PR-only GitHub Integration) with compiler-enforced `permissions: {}` & SHA pinning, GitHub App Check Run validation, and Repo Readiness warnings (admin-confirmed escalation allowed for personal-account repos).
+9. **Frontend:** full migration to **Svelte 5 + TypeScript + Vite SPA** (with `svelte-check` and `lucide-svelte`) embedded in the Go binary (stepping out of the vanilla web kit per OD-36/OD-60).
