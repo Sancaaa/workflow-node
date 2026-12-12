@@ -1,10 +1,12 @@
 <!-- Modelled on infra-node docs/deploy.md (copied 2026-12-03), cut down to what FN0 has. -->
 
-# Deploying factory-node on the VPS
+# Deploying `workflow-node` (was `factory-node`) on the VPS
 
-factory-node runs as a systemd service on the same small Linux VPS as headnode and `infra-node` (Debian or Ubuntu), behind the Caddy that is already there. It listens on `127.0.0.1:8100` only, so Caddy is the one door in from the internet.
+> **Rename in progress (OD-50):** until milestone **FN-R** is finished, the commands, binary, systemd unit, `/var/lib/factory-node` path and Caddy block below keep `factory-node` and `factory.example.com` so they match what runs today. For migrating an existing VPS install to `workflow-node` (`workflow.sanca.site`), see [Moving from `factory-node` to `workflow-node` (FN-R)](#moving-from-factory-node-to-workflow-node-fn-r) below.
 
-You need: the VPS with `sudo`, the repository cloned on it, and the DNS record `factory.example.com` (step 1). The firewall needs nothing new: 22, 80 and 443 are already open.
+`workflow-node` (was `factory-node`, OD-50) runs as a systemd service on the same small Linux VPS as headnode and `infra-node` (Debian or Ubuntu), behind the Caddy that is already there. It listens on `127.0.0.1:8100` only, so Caddy is the one door in from the internet.
+
+You need: the VPS with `sudo`, the repository cloned on it, and the DNS record (`workflow.example.com` for new installs after FN-R; `factory.example.com` today, step 1). The firewall needs nothing new: 22, 80 and 443 are already open.
 
 The page needs a login (FN1): users, roles, a mandatory authenticator app (TOTP) and History. The apps page starts empty ("No apps yet") until a GitHub account, its token and an app are added (step 5).
 
@@ -100,9 +102,9 @@ The tool reads GitHub with one **fine-grained personal access token** for each a
 
 - **Resource owner**: the personal account (or the organisation) that owns the repositories. A fine-grained token belongs to exactly one owner, so an organisation needs its own token, and the organisation must allow fine-grained tokens (and may need an owner to approve it).
 - **Repository access**: *Only select repositories*, and pick the ones you will add as apps. Private repositories are reachable this way.
-- **Repository permissions**: **Actions: Read and write**, **Contents: Read-only**, **Metadata: Read-only** (GitHub adds Metadata by itself). *Actions: Read and write* is what lets the buttons (FN3) start workflows; *Contents: Read-only* is how the tool reads a workflow file to warn when it lacks `workflow_dispatch` or `request_id`, and how it lists releases and asks GitHub for a release file (FN4). The repositories need the workflow conventions of [conventions.md](conventions.md) before their buttons work.
-- **Secrets: Read-only** is needed only for the **Secrets** page (FN6, admins only), which lists secret names and their age. GitHub never returns a value and the tool never asks for one. Without this permission that page shows the hint *add Secrets: read-only to the token* for each app, and everything else works.
-- **Checks: Read-only** is needed only for the error line of a failed run (FN7): GitHub keeps it as an annotation of the failed job's check run. Without this permission a failed run still shows its jobs as chips, with the hint *add Checks: read-only to the token*, and everything else works. Logs are never read.
+- **Repository permissions**:
+  - **Today (FN2–FN9):** **Actions: Read and write**, **Contents: Read-only**, **Metadata: Read-only** (GitHub adds Metadata by itself). *Actions: Read and write* is what lets the buttons (FN3) start workflows; *Contents: Read-only* is how the tool reads workflow files, lists releases and asks GitHub for a release file (FN4). Add **Secrets: Read-only** for the **Secrets** page (FN6, admins only) and **Checks: Read-only** for the error line of a failed run (FN7). Without those two optional permissions the tool shows a hint and everything else works. Logs are never read. The repositories need the workflow conventions of [conventions.md](conventions.md) before their buttons work.
+  - **Expanded permissions (OD-50, for FN10 vault & FN12 canvas edits):** upgrade **Contents: Read and write**, **Workflows: Read and write**, **Secrets: Read and write**, **Variables: Read and write**, and add **Dependabot secrets: Read and write** if Dependabot secret targets are used (keep **Metadata: Read-only**, **Actions: Read and write**, **Checks: Read-only**). Check the exact permission names against GitHub's current fine-grained PAT UI when generating the token. Without a write permission, the matching vault/canvas write action shows a hint and everything else works.
 - **Expiration**: pick one (GitHub's own default is fine). The tool shows the date in Settings and warns admins on every page for the last 14 days.
 
 **Add it** in the tool, as an admin:
@@ -130,9 +132,27 @@ sudo factory-node service uninstall
 
 It stops and removes the service, and leaves the program, the user and `/var/lib/factory-node` where they are (the data is the one thing that cannot be rebuilt, so deleting it is your decision). It prints the command that removes them too. The Caddy block stays: remove it from `/etc/caddy/Caddyfile` by hand.
 
+## Moving from `factory-node` to `workflow-node` (FN-R)
+
+When milestone **FN-R** is applied on the VPS (`otherDashboard/plans/07-workflow-node.md`, OD-50):
+
+1. **DNS:** add an `A` record for `workflow` (`workflow.sanca.site`) pointing at the VPS IPv4 address, and wait until `dig +short workflow.sanca.site` answers.
+2. **Migrate and install:** `cd <the clone> && git pull && sudo sh start.sh` (stops `factory-node.service`, creates user `workflow-node`, moves `/var/lib/factory-node` to `/var/lib/workflow-node` with `secrets/` and `0700` permissions intact, renames `factory-node.db*` to `workflow-node.db*`, installs and starts `workflow-node.service`, and removes the old unit and binary).
+3. **Caddy and 30-day redirect:**
+   ```sh
+   sudo sh start.sh caddy workflow.sanca.site
+   sudo sh start.sh caddy-redirect factory.sanca.site workflow.sanca.site
+   ```
+   The old domain keeps answering `301` to `https://workflow.sanca.site` for 30 days.
+4. **Verify:** log in at `https://workflow.sanca.site` (existing TOTP authenticators keep working); check **History** for older rows and run **Settings → GitHub accounts → Test token** to confirm all apps are reachable.
+5. **Update dashboard links:** in `headnode`, `infra-node`, and `orchestra-node`, open **Settings → Other dashboards** and update this tool's URL to `https://workflow.sanca.site`.
+6. **Cleanup after 30 days:** remove the `factory.sanca.site` block from `/etc/caddy/Caddyfile` (reload Caddy), delete the `factory` DNS record, and remove the old system user with `sudo userdel factory-node`.
+
 ## Backups
 
-The whole `/var/lib/factory-node` folder is the data (OD-27). The database is in WAL mode, so stop the service for a moment before copying it (`sudo systemctl stop factory-node`). It includes `secrets/`, which holds the GitHub tokens: keep the backup as private as the folder itself.
+The whole `/var/lib/factory-node` folder (becoming `/var/lib/workflow-node` at FN-R) is the data (OD-27). The database is in WAL mode, so stop the service for a moment before copying it (`sudo systemctl stop factory-node`, or use `sqlite3 ... ".backup ..."`). It includes `secrets/`, which holds the GitHub tokens: keep the backup as private as the folder itself.
+
+Once **FN10** (the secret vault) is active, **leave `secrets/vault.key` out of the off-site backup** and keep an offline copy of `vault.key` separately (OD-50, mirroring OD-27's rule for restic's recovery password). Losing `vault.key` makes stored vault ciphertexts unreadable, though values already pushed remain on GitHub.
 
 ## Checklist
 

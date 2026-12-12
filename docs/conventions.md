@@ -1,15 +1,15 @@
 # Conventions for the app repositories
 
-factory-node does not know your workflows. It starts one by name and finds the run it started again. For that to work, each repository that has buttons follows a few conventions. They are small, and each one has a reason. This file is the whole list; FN4 added the release workflow (below), and FN5 added the security scans (the last section before the troubleshooting table).
+`workflow-node` (was `factory-node`, OD-50) does not guess how your workflows work: it starts them by name, finds the run it started again, and (from FN11–FN12) lets admins view and edit `.github/workflows/*.yml` on a canvas while keeping the repository's YAML as the source of truth. For buttons and environment tracking to work, each repository follows a few conventions. They are small, and each one has a reason. This file is the whole list; FN4 added the release workflow (below), and FN5 added the security scans (the last section before the troubleshooting table).
 
 ## Why there are conventions
 
-1. **GitHub does not say which run a dispatch started.** `POST /repos/{owner}/{repo}/actions/workflows/{file}/dispatches` answers `204 No Content` and nothing else. So factory-node makes a random `request_id` for every press, sends it as a workflow input, and then looks through the workflow's runs for the one whose title holds it. The title of a run is its `run-name:`, which GitHub returns as `display_title`. **Without `request_id` in `run-name:`, the tool cannot find the run** and the press ends as *run not found*. (The run still happened; look for it on GitHub.)
+1. **GitHub does not say which run a dispatch started.** `POST /repos/{owner}/{repo}/actions/workflows/{file}/dispatches` answers `204 No Content` and nothing else. So `workflow-node` makes a random `request_id` for every press, sends it as a workflow input, and then looks through the workflow's runs for the one whose title holds it. The title of a run is its `run-name:`, which GitHub returns as `display_title`. **Without `request_id` in `run-name:`, the tool cannot find the run** and the press ends as *run not found*. (The run still happened; look for it on GitHub.)
 2. **The workflow must accept the input.** GitHub answers `422` to a dispatch with an input the workflow does not declare. `request_id` is sent every time, so every workflow behind a button declares it (as optional, so a person can still start it by hand on GitHub).
 3. **Two deploys must not overlap.** The tool does not queue or lock anything (it refuses only a double click of the same button). A `concurrency:` group on the workflow is what keeps two deploys to the same environment from running together.
 4. **A deployed image must say what it is.** headnode's Deployments (D-83) shows which commit runs on a machine, read from the image's labels `org.opencontainers.image.revision` and `org.opencontainers.image.version`. The build step sets them.
 
-The tool checks only two words when a button is saved: it reads the workflow file through the Contents API and warns if the text lacks `workflow_dispatch` or `request_id`. It does not parse YAML, and a warning does not stop the button from being saved.
+Today (FN3), when a button is saved the tool checks the workflow file as plain text and warns if it lacks `workflow_dispatch` or `request_id` (a warning does not stop the button from being saved). Under OD-50 (FN11–FN12), the workflow canvas parses and validates workflows server-side with `actionlint`, and its *button-ready* switch inserts `workflow_dispatch` + `request_id`, `run-name:`, and `concurrency:` automatically.
 
 ## A complete example: `.github/workflows/deploy.yml`
 
@@ -121,7 +121,7 @@ Things to know about this file:
 
 ## Deploy runs: `run-name:`
 
-factory-node shows where each version runs (the "Where it runs" section of the App page, and one line on the card). It has no other source for that than the title of the deploy runs, so the deploy workflow sets it in exactly this format:
+`workflow-node` shows where each version runs (the "Where it runs" section of the App page, and one line on the card). It has no other source for that than the title of the deploy runs, so the deploy workflow sets it in exactly this format:
 
 ```yaml
 run-name: deploy ${{ inputs.environment }} ${{ inputs.version }} ${{ inputs.request_id }}
@@ -136,9 +136,9 @@ What the tool reads from the title, word by word:
 
 For each environment, the tool takes the newest run that **succeeded**. A failed or running deploy does not replace it. Only the last 100 runs of the repository are looked at, so an environment whose last successful deploy is older than that does not show.
 
-Anything else that starts with `deploy` shows as **unknown environment**: the tool never guesses. This includes the old format `Deploy staging <request_id>` (its third word is not a version), an environment written with capitals, and a title with no version. The App page says how many such runs there are, and the commit trail names the step "deploy (unknown environment)".
+Anything else that starts with `deploy` shows as **unknown environment**: the tool never guesses. This includes the old format `Deploy staging <request_id>` (its third word is not a version), an environment written with capitals, and a title with no version. The App page says how many such runs there are. (FN8's commit trail was removed in FN9b per OD-50.)
 
-## The buttons to make in factory-node
+## The buttons to make in `workflow-node`
 
 On the app's page (**Apps** → the app), as an admin, **Add button**:
 
@@ -158,7 +158,7 @@ After saving, the tool shows the warnings of the check above, if any. Then press
 
 ## A release workflow for an Android app: `.github/workflows/release.yml`
 
-The **Release** button is not a special kind of button: it is an ordinary button on a workflow that takes a `version` input. The workflow does all the work on GitHub: it builds, signs with the keystore from the repository's Secrets, and attaches the APK to a new GitHub Release. factory-node then lists that release, and a viewer downloads the file from there.
+The **Release** button is not a special kind of button: it is an ordinary button on a workflow that takes a `version` input. The workflow does all the work on GitHub: it builds, signs with the keystore from the repository's Secrets, and attaches the APK to a new GitHub Release. `workflow-node` then lists that release, and a viewer downloads the file from there.
 
 It follows the same three points as every workflow behind a button (`workflow_dispatch`, a `request_id` input, `run-name:` with it), plus `contents: write` so that `gh release create` may make the release.
 
@@ -272,10 +272,10 @@ android {
 
 Things to know:
 
-- **The keystore and its passwords live only in the repository's GitHub Secrets** (OD-25): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. factory-node never sees them, and its token cannot read them. Make the first one with `base64 -w0 release.keystore` (on Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore"))`) and paste the text into *Settings → Secrets and variables → Actions*. Keep the keystore file itself, and a copy of it, somewhere safe: an APK signed with another key cannot update an installed app.
-- GitHub itself gives each file of a release a SHA-256 digest, and factory-node shows it next to the download.
+- **The keystore and its passwords live in the repository's GitHub Secrets**: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. `workflow-node` never reads them back from GitHub (GitHub never returns secret values), and its Vault (FN10, OD-50) refuses protected signing/keystore names (`KEYSTORE`, `SIGNING`, `SIGN_KEY`, `GPG`, `PRIVATE_KEY`) by default unless an admin explicitly turns *allow protected names* on in Settings. Make the base64 text with `base64 -w0 release.keystore` (on Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("release.keystore"))`) and paste into *Settings → Secrets and variables → Actions*. Keep the keystore file itself, and a copy of it, somewhere safe: an APK signed with another key cannot update an installed app.
+- GitHub itself gives each file of a release a SHA-256 digest, and `workflow-node` shows it next to the download.
 - The workflow file must be on the repository's default branch to be dispatched, as for the deploy example.
-- `--generate-notes` writes the release notes from the merged pull requests and commits since the last release. What factory-node shows as the notes is the first 2000 characters of them.
+- `--generate-notes` writes the release notes from the merged pull requests and commits since the last release. What `workflow-node` shows as the notes is the first 2000 characters of them.
 
 ### Making the Release button
 
@@ -295,7 +295,7 @@ Any logged-in person (a viewer is enough) can click a file on the card or in the
 
 ## Security scans and their summary (FN5)
 
-factory-node does not scan anything and does not read scanner reports. Each repository runs its own scans in GitHub Actions, and each scan job ends by uploading one tiny file, `summary.json`, with the counts. The **Security** page reads those files. The counting, and the ignoring of known findings, are done in CI, so the tool only reads numbers.
+`workflow-node` does not scan anything and does not read scanner reports. Each repository runs its own scans in GitHub Actions, and each scan job ends by uploading one tiny file, `summary.json`, with the counts. The **Security** page reads those files. The counting, and the ignoring of known findings, are done in CI, so the tool only reads numbers.
 
 How the tool finds a summary, for each app and each of the four tools:
 
@@ -602,7 +602,7 @@ Things to know about these files:
 
 ## Calling `pipelines` (FN9)
 
-An app calls the shared workflows of the public `Sancaaa/pipelines` repository (OD-29) from its own workflow files. The **Compliance** page finds those calls with a plain text match on each workflow file of the app (the files on its default branch, read with *Contents: Read*), with no YAML parser. The line it looks for is exactly this:
+An app calls the shared workflows of the public `Sancaaa/pipelines` repository (OD-29) from its own workflow files. The **Compliance** page (FN9) finds those calls with a plain text match on each workflow file of the app (the files on its default branch, read with *Contents: Read*); OD-50 notes it may optionally reuse FN11's YAML parser later. The line it looks for is exactly this:
 
 ```yaml
     uses: Sancaaa/pipelines/.github/workflows/security.yml@3f9c2ab0123456789abcdef0123456789abcdef0 # v1.2.0

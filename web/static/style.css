@@ -115,6 +115,8 @@ svg {
 .nav a:hover { background: var(--bg-active); text-decoration: none; }
 .nav a.active { background: var(--bg-active); font-weight: 500; }
 .nav svg { color: var(--text-muted); }
+.nav a[target="_blank"] { color: var(--text-muted); }
+.nav-logo { width: 16px; height: 16px; flex: none; }
 .nav-label {
   padding: 16px 10px 4px;
   font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;

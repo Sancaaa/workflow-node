@@ -105,11 +105,11 @@ const ICON_USERS = 'M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM1.5 13.5c0-2.5 2
 const ICON_PROFILE = 'M8 7.5a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4zM2.5 14c0-2.6 2.5-4.2 5.5-4.2s5.5 1.6 5.5 4.2';
 const ICON_SETTINGS = 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11M10 3v3M5.5 6.5v3M10.5 10v3';
 
-// The other dashboards this tool links to, in sidebar order: settings key and label.
+// The other dashboards this tool links to, in sidebar order: settings key, label, and badge.
 const OTHER_DASHBOARDS = [
-  ['headnode_url', 'Headnode'],
-  ['infra_url', 'Infra-node'],
-  ['orchestra_url', 'Orchestra-node'],
+  ['headnode_url', 'Headnode', '/headnode-mark.svg'],
+  ['infra_url', 'Infra-node', '/infra-node-sole.svg'],
+  ['orchestra_url', 'Orchestra-node', '/orchestra-node-sole.svg'],
 ];
 
 // kit:begin links — from otherDashboard/kit (OD-36): edit it there, then run kitcheck -sync
@@ -120,12 +120,15 @@ function safeDashboardURL(url) {
 }
 
 // The links under the nav: other apps, so each opens in a new tab. Nothing
-// when none is set. OTHER_DASHBOARDS is the tool's own list.
+// when none is set. OTHER_DASHBOARDS is the tool's own list ([key, label, logo]).
+// The badge is each dashboard's own Special Node (OD-35, headnode's D-94), not a generic icon.
 function otherDashboardLinks() {
   const links = (me && me.links) || {};
   const items = OTHER_DASHBOARDS
     .filter(([key]) => safeDashboardURL(links[key]))
-    .map(([key, label]) => h('a', { href: links[key], target: '_blank', rel: 'noopener noreferrer' }, icon(ICON_EXTERNAL), label + ' ↗'));
+    .map(([key, label, logo]) => h('a', { href: links[key], target: '_blank', rel: 'noopener noreferrer' },
+      logo ? h('img', { class: 'nav-logo', src: logo, alt: '' }) : icon(ICON_EXTERNAL),
+      label + ' ↗'));
   return items.length > 0 ? [h('div', { class: 'nav-label' }, 'Other dashboards'), ...items] : [];
 }
 // kit:end links
