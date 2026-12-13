@@ -179,6 +179,7 @@
   });
 
   const isAdmin = $derived(me?.role === 'admin');
+  const isCanvasRoute = $derived(currentPage === 'apps' && selectedAppId !== null && canvasMode);
   const knownSelectedApp = $derived(
     selectedAppId !== null ? (paletteApps.find((a) => a.id === selectedAppId) ?? null) : null,
   );
@@ -202,7 +203,7 @@
     </div>
   </main>
 {:else}
-  <div class="app">
+  <div class={isCanvasRoute ? 'app canvas-mode' : 'app'}>
     <header class="mobile-bar">
       <div class="mobile-bar-left">
         <button
@@ -355,6 +356,7 @@
             {isAdmin}
             userRole={me.role}
             onback={() => navigate('apps', selectedAppId, false)}
+            ontogglesidebar={() => { drawerOpen = !drawerOpen; }}
           />
         {:else if currentPage === 'apps' && selectedAppId !== null}
           <AppDetailPage

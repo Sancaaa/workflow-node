@@ -4,13 +4,24 @@
   import type { CanvasFlowNode } from '../workflowLayout';
 
   let {
-    id,
     data,
     selected = false,
     isConnectable = true,
     sourcePosition = Position.Right,
     targetPosition = Position.Left,
   }: NodeProps<CanvasFlowNode> = $props();
+
+  function shortUses(uses: string): string {
+    const clean = (uses || '').replace(/@[0-9a-f]{7,40}$/i, '').trim();
+    if (!clean) return '';
+    const idx = clean.indexOf('/.github/workflows/');
+    if (idx !== -1) {
+      const repo = clean.slice(0, idx);
+      const file = clean.slice(idx + '/.github/workflows/'.length);
+      return `${repo} · ${file}`;
+    }
+    return clean;
+  }
 </script>
 
 <div class="wf-job-node" class:selected>
@@ -23,33 +34,26 @@
       {:else}
         <Terminal size={14} />
       {/if}
-      {data.jobId}
+      <span class="wf-job-id-text">{data.jobId}</span>
     </span>
     <span class="tag">{data.kind === 'reusable_caller' ? 'caller' : 'steps'}</span>
   </div>
 
-  <input
-    class="input nodrag"
-    type="text"
-    aria-label="Job name"
-    value={data.label}
-    oninput={(e) => data.onPatch?.(id, { name: e.currentTarget.value })}
-  />
+  <div class="wf-job-title" title={data.label}>{data.label}</div>
 
-  {#if data.kind === 'steps'}
-    <select
-      class="input nodrag"
-      aria-label="Runner"
-      value={data.runsOn}
-      onchange={(e) => data.onPatch?.(id, { runs_on: e.currentTarget.value })}
-    >
-      <option value="ubuntu-latest">ubuntu-latest</option>
-      <option value="ubuntu-24.04">ubuntu-24.04</option>
-      <option value="self-hosted">self-hosted</option>
-    </select>
-  {/if}
-
-  <div class="wf-job-foot sub">needs: {data.needsCount}</div>
+  <div class="wf-job-meta">
+    {#if data.kind === 'reusable_caller'}
+      <span class="wf-job-chip mono" title={data.uses || ''}>
+        {shortUses(data.uses) || 'reusable workflow'}
+      </span>
+    {:else}
+      <span class="wf-job-chip">{data.runsOn}</span>
+      <span class="wf-job-stat">{data.stepsCount} {data.stepsCount === 1 ? 'step' : 'steps'}</span>
+    {/if}
+    {#if data.needsCount > 0}
+      <span class="wf-job-stat">{data.needsCount} {data.needsCount === 1 ? 'dep' : 'deps'}</span>
+    {/if}
+  </div>
 
   <Handle type="source" position={sourcePosition} {isConnectable} />
 </div>
