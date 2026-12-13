@@ -143,7 +143,7 @@ func (c *Client) fetchJobLogBytes(account, owner, repo string, jobID int64) ([]b
 	if err != nil {
 		return nil, false, &Error{Message: "GitHub could not be reached for job logs."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	c.noteHeaders(account, resp)
 
 	switch resp.StatusCode {

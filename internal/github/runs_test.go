@@ -7,7 +7,7 @@ import (
 
 func TestLatestPerWorkflowKeepsTheNewestOfEach(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"total_count":4,"workflow_runs":[
+		_, _ = w.Write([]byte(`{"total_count":4,"workflow_runs":[
 			{"id":4,"name":"Test","workflow_id":10,"status":"in_progress","conclusion":null,"head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/4","created_at":"2026-12-03T10:00:00Z"},
 			{"id":3,"name":"Deploy","workflow_id":20,"status":"completed","conclusion":"success","head_branch":"main","html_url":"https://evil.example/phish","created_at":"2026-12-03T09:00:00Z"},
 			{"id":2,"name":"Test","workflow_id":10,"status":"completed","conclusion":"failure","head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/2","created_at":"2026-12-03T08:00:00Z"},
@@ -40,7 +40,7 @@ func TestLatestPerWorkflowKeepsTheNewestOfEach(t *testing.T) {
 }
 
 func TestRunsChoosesTheAddressByWorkflowAndBranch(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"workflow_runs":[]}`)) })
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"workflow_runs":[]}`)) })
 	c, _ := newTestClient(t, f)
 
 	_, _ = c.Runs("octo", "octo", "shop", 0, "", 20)
@@ -57,10 +57,10 @@ func TestRunsChoosesTheAddressByWorkflowAndBranch(t *testing.T) {
 func TestRepoAndWorkflowsAreReadAndPartsAreEscaped(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/octo/shop" {
-			w.Write([]byte(`{"full_name":"octo/shop","default_branch":"trunk"}`))
+			_, _ = w.Write([]byte(`{"full_name":"octo/shop","default_branch":"trunk"}`))
 			return
 		}
-		w.Write([]byte(`{"workflows":[{"id":5,"name":"Test"}]}`))
+		_, _ = w.Write([]byte(`{"workflows":[{"id":5,"name":"Test"}]}`))
 	})
 	c, _ := newTestClient(t, f)
 

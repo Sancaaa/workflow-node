@@ -36,7 +36,7 @@ func newTestApp(t *testing.T) *testApp {
 		t.Fatal(err)
 	}
 	// Closed before the temp folder is removed: Windows cannot delete an open file.
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 
 	s := NewServer(db, dir)
 	mux := http.NewServeMux()

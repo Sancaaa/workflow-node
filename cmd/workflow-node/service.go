@@ -424,7 +424,7 @@ func installBinary(src, dst string) error {
 	defer func() { _ = in.Close() }()
 
 	tmp := dst + ".new"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755) // #nosec G302 -- installing executable binary requires 0755
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755) // #nosec G302 G304 -- installing executable binary to fixed system binaryPath
 	if err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}

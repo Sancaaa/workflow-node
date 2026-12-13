@@ -413,8 +413,8 @@ func (c *Client) ReadMetadata(mount, secretPath string) (currentVersion int64, k
 
 	var parsed struct {
 		Data struct {
-			CurrentVersion int64            `json:"current_version"`
-			Versions       map[string]any   `json:"versions"`
+			CurrentVersion int64          `json:"current_version"`
+			Versions       map[string]any `json:"versions"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {

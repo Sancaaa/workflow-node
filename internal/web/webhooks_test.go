@@ -287,7 +287,7 @@ func TestWebhookCorrelatesDispatchInvalidatesCacheFeedsFailureAndHidesSecrets(t 
 	var dbBlob string
 	rows, err := a.db.Query(`SELECT login || '|' || auth_type FROM accounts`)
 	if err == nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var s string
 			_ = rows.Scan(&s)

@@ -124,10 +124,10 @@ func TestDatabaseFromANewerVersionIsRefused(t *testing.T) {
 	if _, err := db.Exec(`PRAGMA user_version = 99`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	if db, err := OpenDB(path); err == nil {
-		db.Close()
+		_ = db.Close()
 		t.Fatal("a database from a newer version was opened")
 	} else if !strings.Contains(err.Error(), "newer version") {
 		t.Errorf("the error does not say why: %v", err)

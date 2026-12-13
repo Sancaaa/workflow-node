@@ -187,7 +187,7 @@ func (c *Client) AssetLocation(account, owner, repo string, id int64) (string, e
 	if err != nil {
 		return "", &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close() // not read: a file body is never read here
+	defer func() { _ = resp.Body.Close() }() // not read: a file body is never read here
 
 	c.noteHeaders(account, resp)
 

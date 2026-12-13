@@ -130,7 +130,7 @@ func isFailedRunConclusion(status, conclusion string) bool {
 }
 
 type inboxFailureItem struct {
-	AppID    int64 `json:"app_id"`
+	AppID    int64  `json:"app_id"`
 	AppName  string `json:"app_name"`
 	Owner    string `json:"owner"`
 	Repo     string `json:"repo"`

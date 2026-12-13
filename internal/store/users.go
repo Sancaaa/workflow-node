@@ -344,7 +344,7 @@ func ResetTOTP(db *sql.DB, userID int64) error {
 	if err != nil {
 		return fmt.Errorf("begin totp reset: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec(
 		`UPDATE users SET totp_secret = '', totp_enabled = 0, totp_last_step = 0 WHERE id = ?`,

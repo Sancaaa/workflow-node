@@ -216,7 +216,7 @@ func TestOpenBaoMultiRepoSyncDriftProtectedGuardAndZeroLeakage(t *testing.T) {
 	var dbDump string
 	rows, _ := a.db.Query(`SELECT key || '=' || value FROM settings`)
 	if rows != nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var s string
 			_ = rows.Scan(&s)
