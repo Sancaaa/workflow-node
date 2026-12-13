@@ -38,3 +38,22 @@ workflow-node user create --admin [-data DIR] NAME   (asks for the password)
 workflow-node user totp-reset [-data DIR] NAME
 workflow-node version
 ```
+
+## CI/CD Auto-Deploy (`start.sh deploy-wrapper`)
+
+GitHub Actions (`.github/workflows/release.yml` → `deploy.yml`) builds `workflow-node-linux-amd64` on `v*.*.*` tags, uploads the binary + `SHA256SUMS` to the VPS via SSH as a restricted `deployer` user, and invokes `/usr/local/sbin/deploy-service` for SHA-256 verification, atomic swap, systemd restart, healthcheck, and automatic rollback.
+
+1. Ensure the initial systemd service (`workflow-node.service`) is already installed (`sudo sh start.sh`).
+2. Install the root-owned deploy wrapper from [scripts/deploy-service.sh](scripts/deploy-service.sh):
+   ```sh
+   sudo sh start.sh deploy-wrapper
+   ```
+3. Create the restricted `deployer` user on the VPS (once, shared with `infra-node`) with SSH key auth and allow only the wrapper in `/etc/sudoers.d/deployer`:
+   ```sh
+   sudo useradd --create-home --shell /bin/bash deployer
+   sudo passwd -l deployer
+   # Add your CI public key to /home/deployer/.ssh/authorized_keys (0600)
+   echo 'deployer ALL=(root) NOPASSWD: /usr/local/sbin/deploy-service *' | sudo tee /etc/sudoers.d/deployer
+   sudo chmod 0440 /etc/sudoers.d/deployer && sudo visudo -cf /etc/sudoers.d/deployer
+   ```
+4. Set GitHub Secrets (`VPS_HOST`, `VPS_PORT`, `VPS_USER=deployer`, `HEALTH_PORT=8100`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`). Never allow `deployer` to overwrite `/usr/local/sbin/deploy-service`; only a human sudo admin should run `sudo sh start.sh deploy-wrapper`.

@@ -68,7 +68,7 @@ func (c *Client) DispatchRuns(account, owner, repo, workflow string, since time.
 // warnings: the tool never reads a workflow's structure.
 func (c *Client) WorkflowText(account, owner, repo, file, ref string) (string, error) {
 	path := repoPath(owner, repo) + "/contents/.github/workflows/" + url.PathEscape(file) + "?ref=" + url.QueryEscape(ref)
-	body, err := c.Get(account, path)
+	body, err := c.GetFresh(account, path, 0)
 	if err != nil {
 		return "", err
 	}

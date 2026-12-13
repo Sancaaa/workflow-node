@@ -21,9 +21,6 @@ func (s *Server) resolvePipelinesSHA() (tag string, sha string) {
 		return "", workflow.DefaultPipelinesSHA
 	}
 	for _, a := range accounts {
-		if a.TokenSetAt == 0 {
-			continue
-		}
 		latest := s.readLatestPipelines(a.Login)
 		if latest.err == nil && latest.sha != "" {
 			return latest.tag, latest.sha

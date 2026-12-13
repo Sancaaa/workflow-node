@@ -73,6 +73,9 @@ func can(u store.User, a Action) bool {
 // canPress reports whether a user may press this button globally (ignoring
 // per-app scopes).
 func canPress(u store.User, b store.Button) bool {
+	if b.Role != store.ButtonOperator && b.Role != store.ButtonAdmin {
+		return false
+	}
 	need := roleRank[b.Role]
 	return can(u, ActionPress) && need > 0 && roleRank[u.Role] >= need
 }
@@ -153,6 +156,9 @@ func (s *Server) canApp(u store.User, appID int64, envScope string, a Action) bo
 // canPressApp checks both scoped RBAC (user_app_roles for appID and button's
 // effective env_scope) and the button's own minimum role (operator or admin).
 func (s *Server) canPressApp(u store.User, appID int64, b store.Button) bool {
+	if b.Role != store.ButtonOperator && b.Role != store.ButtonAdmin {
+		return false
+	}
 	envScope := b.EffectiveEnvScope()
 	if !s.canApp(u, appID, envScope, ActionPress) {
 		return false

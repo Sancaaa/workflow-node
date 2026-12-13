@@ -195,6 +195,7 @@ func TestOpenBaoMultiRepoSyncDriftProtectedGuardAndZeroLeakage(t *testing.T) {
 	mu.Lock()
 	ghSecrets["repo2"]["DB_PASS"] = "2026-12-13T11:30:00Z"
 	mu.Unlock()
+	a.s.gh.InvalidateRepo("Sancaaa", "repo2")
 	mRec4 := a.do("GET", "/api/openbao/mappings", admin, nil)
 	if !strings.Contains(mRec4.Body.String(), `"drift":"changed_on_github"`) {
 		t.Fatalf("expected changed_on_github for repo2, got %s", mRec4.Body.String())

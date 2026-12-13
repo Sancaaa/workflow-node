@@ -7,6 +7,7 @@
 #   sudo sh start.sh admin [NAME]                        create the first administrator (asks for a password)
 #   sudo sh start.sh caddy workflow.example.com          add its block to Caddy (keeps the other blocks)
 #   sudo sh start.sh caddy-redirect OLD NEW              rewrite OLD's Caddy block to 301-redirect to https://NEW
+#   sudo sh start.sh deploy-wrapper                      install /usr/local/sbin/deploy-service for CI/CD
 #   sh start.sh status                                   is it running?
 #   sh start.sh logs                                     follow the server's log
 #
@@ -307,6 +308,18 @@ setup_caddy_redirect() {
     say "Caddy now redirects https://$old_domain -> https://$new_domain (301 permanent, backup: $backup)."
 }
 
+# ------------------------------------------------------------- deploy wrapper
+
+install_deploy_wrapper() {
+    need_root deploy-wrapper
+    [ -f "$ROOT/scripts/deploy-service.sh" ] || die "missing $ROOT/scripts/deploy-service.sh"
+    mkdir -p /usr/local/sbin
+    install -o root -g root -m 0755 "$ROOT/scripts/deploy-service.sh" /usr/local/sbin/deploy-service || die "could not install /usr/local/sbin/deploy-service"
+    say "Installed /usr/local/sbin/deploy-service (root:root, mode 0755)."
+    say "Ensure limited user 'deployer' exists with SSH key auth and sudoers rule:"
+    say "  deployer ALL=(root) NOPASSWD: /usr/local/sbin/deploy-service *"
+}
+
 # ------------------------------------------------------------- the rest
 
 case "${1:-install}" in
@@ -314,6 +327,7 @@ case "${1:-install}" in
     admin)          shift; make_admin "$@" ;;
     caddy)          shift; setup_caddy "$@" ;;
     caddy-redirect) shift; setup_caddy_redirect "$@" ;;
+    deploy-wrapper) install_deploy_wrapper ;;
     status)
         systemctl status "$SERVICE_NAME" --no-pager || true
         say ""
@@ -322,6 +336,6 @@ case "${1:-install}" in
         fi
         ;;
     logs)           exec journalctl -u "$SERVICE_NAME" -f ;;
-    -h|--help|help) sed -n '4,22p' "$0" ;;
-    *)              die "unknown command \"$1\" (try: install, admin, caddy, caddy-redirect, status, logs)" ;;
+    -h|--help|help) sed -n '4,23p' "$0" ;;
+    *)              die "unknown command \"$1\" (try: install, admin, caddy, caddy-redirect, deploy-wrapper, status, logs)" ;;
 esac
