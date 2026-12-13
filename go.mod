@@ -6,7 +6,7 @@ go 1.27.4
 // `go mod tidy` updates indirect requirements and go.sum.
 require (
 	github.com/aymanbagabas/go-udiff v0.4.1
-	github.com/goccy/go-yaml v1.19.1
+	github.com/goccy/go-yaml v1.19.2
 	github.com/rhysd/actionlint v1.7.12
 	golang.org/x/crypto v0.59.0
 	modernc.org/sqlite v1.62.0
