@@ -38,9 +38,9 @@ type fakeGH struct {
 	workflowText   string   // the text of deploy.yml; "" means the file is not there
 
 	// FN4: octo/shop has releases and one downloadable file, asset 5.
-	releases  string       // the JSON list of releases; "" means the list is not there
-	location  string       // where GitHub redirects a download to; "" means it answers 200 with a body
-	downloads []assetCall  // each request for the file itself (Accept: application/octet-stream)
+	releases  string      // the JSON list of releases; "" means the list is not there
+	location  string      // where GitHub redirects a download to; "" means it answers 200 with a body
+	downloads []assetCall // each request for the file itself (Accept: application/octet-stream)
 
 	// FN7: why a run failed.
 	failRun2   bool // run 2 of octo/shop ends in failure (it is a success otherwise)

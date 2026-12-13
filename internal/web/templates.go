@@ -386,12 +386,12 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 	}
 
 	type applyItem struct {
-		AppID       int64   `json:"app_id"`
-		AppName     string  `json:"app_name"`
-		File        string  `json:"file"`
-		OK          bool    `json:"ok"`
-		Message     string  `json:"message"`
-		PullRequest any     `json:"pull_request,omitempty"`
+		AppID       int64  `json:"app_id"`
+		AppName     string `json:"app_name"`
+		File        string `json:"file"`
+		OK          bool   `json:"ok"`
+		Message     string `json:"message"`
+		PullRequest any    `json:"pull_request,omitempty"`
 	}
 	results := make([]applyItem, 0, len(plans))
 	okCount := 0

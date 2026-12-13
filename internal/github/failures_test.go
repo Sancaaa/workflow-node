@@ -24,9 +24,9 @@ func failureFake(t *testing.T, jobs, annotations string) *fakeGitHub {
 	return newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/octo/shop/actions/runs/9/jobs":
-			w.Write([]byte(jobs))
+			_, _ = w.Write([]byte(jobs))
 		case "/repos/octo/shop/check-runs/102/annotations":
-			w.Write([]byte(annotations))
+			_, _ = w.Write([]byte(annotations))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -192,14 +192,14 @@ func TestRunFailureTurnsA403OnAnnotationsIntoAHintAndDoesNotRememberIt(t *testin
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/octo/shop/actions/runs/9/jobs":
-			w.Write([]byte(failureJobs))
+			_, _ = w.Write([]byte(failureJobs))
 		case "/repos/octo/shop/check-runs/102/annotations":
 			if !allowed {
 				w.WriteHeader(http.StatusForbidden)
-				w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+				_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
 				return
 			}
-			w.Write([]byte(`[{"annotation_level":"failure","message":"boom"}]`))
+			_, _ = w.Write([]byte(`[{"annotation_level":"failure","message":"boom"}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -236,7 +236,7 @@ func TestRunFailureKeepsTheRateLimitAnErrorAndOtherFailures(t *testing.T) {
 	status, remaining := http.StatusForbidden, "0"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/jobs") {
-			w.Write([]byte(failureJobs))
+			_, _ = w.Write([]byte(failureJobs))
 			return
 		}
 		w.Header().Set("X-RateLimit-Remaining", remaining)

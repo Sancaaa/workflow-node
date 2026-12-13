@@ -16,16 +16,16 @@ import (
 // Workflow IR, 3-domain Compiler, Manual Drift & PR Escalation API (FN13, OD-59).
 
 type designerWorkflowView struct {
-	File        string                     `json:"file"`
-	Managed     bool                       `json:"managed"`
-	IRHash      string                     `json:"ir_hash,omitempty"`
-	IR          *workflow.WorkflowIR       `json:"ir,omitempty"`
-	Compiled    *compiler.CompileResult    `json:"compiled,omitempty"`
-	Drift       *compiler.DriftReport      `json:"drift,omitempty"`
-	Inspection  *workflow.LegacyInspection `json:"inspection,omitempty"`
-	GitHubYAML  string                     `json:"github_yaml,omitempty"`
-	UpdatedAt   int64                      `json:"updated_at,omitempty"`
-	UpdatedBy   string                     `json:"updated_by,omitempty"`
+	File       string                     `json:"file"`
+	Managed    bool                       `json:"managed"`
+	IRHash     string                     `json:"ir_hash,omitempty"`
+	IR         *workflow.WorkflowIR       `json:"ir,omitempty"`
+	Compiled   *compiler.CompileResult    `json:"compiled,omitempty"`
+	Drift      *compiler.DriftReport      `json:"drift,omitempty"`
+	Inspection *workflow.LegacyInspection `json:"inspection,omitempty"`
+	GitHubYAML string                     `json:"github_yaml,omitempty"`
+	UpdatedAt  int64                      `json:"updated_at,omitempty"`
+	UpdatedBy  string                     `json:"updated_by,omitempty"`
 }
 
 func cleanWorkflowFilename(raw string) (string, error) {
