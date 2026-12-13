@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/nacl/box"
+
 	"workflow-node/internal/store"
 )
 

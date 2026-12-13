@@ -32,10 +32,10 @@ func (f *secretsFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.forbidden[parts[3]] {
 		w.WriteHeader(http.StatusForbidden)
-		w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
 		return
 	}
-	w.Write([]byte(f.body[parts[3]]))
+	_, _ = w.Write([]byte(f.body[parts[3]]))
 }
 
 // newSecretsEnv is a buttonEnv plus a second app (octo/api as "API"), then a
