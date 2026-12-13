@@ -183,9 +183,9 @@ func TestSecurityShowsEveryCellAndOneFailureDoesNotFailTheOthers(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(saved) })
 
 	e, f := newSecEnv(t)
-	f.add(t, "shop", "gitleaks", 1, secSummary("gitleaks", "2026-12-13T02:00:00Z", 2))   // a day old
-	f.add(t, "shop", "trivy-fs", 2, secSummary("trivy-fs", "2026-12-05T12:00:00Z", 7))    // exactly 9 days old
-	f.fail("shop", "android-lint")                                                        // GitHub fails for this cell only
+	f.add(t, "shop", "gitleaks", 1, secSummary("gitleaks", "2026-12-13T02:00:00Z", 2)) // a day old
+	f.add(t, "shop", "trivy-fs", 2, secSummary("trivy-fs", "2026-12-05T12:00:00Z", 7)) // exactly 9 days old
+	f.fail("shop", "android-lint")                                                     // GitHub fails for this cell only
 	f.add(t, "api", "gitleaks", 3, strings.Replace(secSummary("gitleaks", "2026-12-13T02:00:00Z", 0), `"ignored":2`, `"ignored":2,"extra":1`, 1))
 	f.add(t, "api", "trivy-fs", 4, secSummary("trivy-fs", "2026-12-13T02:00:00Z", 1))
 	// shop's trivy-image and everything else of api has no artifact.

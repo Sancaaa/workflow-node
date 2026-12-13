@@ -253,10 +253,10 @@ func (s *Server) openWorkflowPR(w http.ResponseWriter, r *http.Request, me store
 		return
 	}
 	var req struct {
-		File               string          `json:"file"`
-		IR                 json.RawMessage `json:"ir"`
-		ConfirmGuardrails  bool            `json:"confirm_guardrails_override"`
-		OverwriteDrift     bool            `json:"overwrite_drift"`
+		File              string          `json:"file"`
+		IR                json.RawMessage `json:"ir"`
+		ConfirmGuardrails bool            `json:"confirm_guardrails_override"`
+		OverwriteDrift    bool            `json:"overwrite_drift"`
 	}
 	if !readJSONMax(w, r, &req, 256<<10) {
 		return
