@@ -402,12 +402,12 @@ func TestAskedInputsAndStrongConfirmAreCheckedOnTheServer(t *testing.T) {
 	// An asked value that does not match, is missing, is too long, or is not
 	// asked for at all: 400, and nothing is sent.
 	for why, values := range map[string]map[string]string{
-		"missing":          {},
-		"too short":        {"version": "1.2"},
-		"text before":      {"version": "x1.2.3"},
-		"text after":       {"version": "1.2.3 "},
-		"a command":        {"version": "1.2.3; rm -rf /"},
-		"too long":         {"version": strings.Repeat("1", 201)},
+		"missing":               {},
+		"too short":             {"version": "1.2"},
+		"text before":           {"version": "x1.2.3"},
+		"text after":            {"version": "1.2.3 "},
+		"a command":             {"version": "1.2.3; rm -rf /"},
+		"too long":              {"version": strings.Repeat("1", 201)},
 		"an input of one's own": {"version": "1.2.3", "extra": "x"},
 	} {
 		if got := e.press(release, e.operator, map[string]any{"values": values}); got != http.StatusBadRequest {

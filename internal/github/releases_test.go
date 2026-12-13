@@ -12,7 +12,7 @@ const goodDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234
 func TestReleasesSkipDraftsKeepDigestsCutNotesAndBlankForeignLinks(t *testing.T) {
 	longNotes := strings.Repeat("é", maxNotes+50)
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`[
+		_, _ = w.Write([]byte(`[
 			{"tag_name":"v1.1.0","name":"","draft":true,"html_url":"https://github.com/octo/shop/releases/tag/v1.1.0","assets":[]},
 			{"tag_name":"v1.0.1","name":"Second","draft":false,"prerelease":true,"published_at":"2026-12-03T10:00:00Z",
 			 "html_url":"https://evil.example/phish","body":"` + longNotes + `",
@@ -116,7 +116,7 @@ func TestAssetLocationRefusesWhatIsNotAGitHubAddress(t *testing.T) {
 }
 
 func TestAssetLocationRefusesABodyAnswer(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("the whole apk")) })
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("the whole apk")) })
 	c, _ := newTestClient(t, f)
 	got, err := c.AssetLocation("octo", "octo", "shop", 5)
 	var apiErr *Error
@@ -128,7 +128,7 @@ func TestAssetLocationRefusesABodyAnswer(t *testing.T) {
 func TestAssetNameChecksTheIDAndPassesA404On(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/octo/shop/releases/assets/5" {
-			w.Write([]byte(`{"id":5,"name":"shop.apk"}`))
+			_, _ = w.Write([]byte(`{"id":5,"name":"shop.apk"}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)

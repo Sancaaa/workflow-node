@@ -425,7 +425,9 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 		stem := strings.TrimSuffix(strings.TrimSuffix(p.file, ".yml"), ".yaml")
 		branch := fmt.Sprintf("workflow-node/bulk-%s-%d", stem, s.now().Unix())
 		title := fmt.Sprintf("chore(workflows): apply %s to .github/workflows/%s", func() string {
-			if req.Mode == "bump_pin" { return "SHA pin update" }
+			if req.Mode == "bump_pin" {
+				return "SHA pin update"
+			}
 			return req.Slug
 		}(), p.file)
 		body := fmt.Sprintf("Bulk workflow update from `workflow-node` (`%s`).\n\n```diff\n%s\n```\n", p.compiled.IRHash, p.diff)
@@ -443,7 +445,9 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 	}
 
 	s.record(r, me, "workflow.bulk_pr", req.Slug, func() string {
-		if okCount == len(results) { return store.ResultOK }
+		if okCount == len(results) {
+			return store.ResultOK
+		}
 		return store.ResultFailed
 	}(), fmt.Sprintf("%d/%d PR(s) opened", okCount, len(results)))
 	s.broadcastSSE("update", map[string]any{"type": "workflow_bulk_pr"})

@@ -215,9 +215,13 @@ func (s *Server) saveWorkflowIR(w http.ResponseWriter, r *http.Request, me store
 	}
 	compiled, err := compiler.Compile(ir)
 	if err != nil {
+		findings := []workflow.LintFinding{}
+		if compiled != nil {
+			findings = compiled.Findings
+		}
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error":    err.Error(),
-			"findings": func() []workflow.LintFinding { if compiled != nil { return compiled.Findings }; return []workflow.LintFinding{} }(),
+			"findings": findings,
 		})
 		return
 	}
