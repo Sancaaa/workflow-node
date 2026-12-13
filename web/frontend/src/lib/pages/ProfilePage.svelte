@@ -121,24 +121,28 @@
   <button class="btn btn-small" type="button" onclick={revokeOthers}>Sign out other sessions</button>
 </div>
 
-<table>
-  <thead>
-    <tr><th>Signed in</th><th>Last used</th><th>From</th><th>Browser</th></tr>
-  </thead>
-  <tbody>
-    {#each sessions as s (s.id)}
-      <tr>
-        <td class="num">
-          {formatUnix(s.created_at)}
-          {#if s.current}<span class="tag">this one</span>{/if}
-        </td>
-        <td class="num">{formatUnix(s.last_used_at)}</td>
-        <td>{s.ip}</td>
-        <td class="wrap sub">{s.user_agent.slice(0, 80)}</td>
-      </tr>
-    {/each}
-  </tbody>
-</table>
+{#if sessions.length === 0}
+  <p class="sub">No active sessions.</p>
+{:else}
+  <table>
+    <thead>
+      <tr><th>Signed in</th><th>Last used</th><th>From</th><th>Browser</th></tr>
+    </thead>
+    <tbody>
+      {#each sessions as s (s.id)}
+        <tr>
+          <td class="num">
+            {formatUnix(s.created_at)}
+            {#if s.current}<span class="tag">this one</span>{/if}
+          </td>
+          <td class="num">{formatUnix(s.last_used_at)}</td>
+          <td>{s.ip}</td>
+          <td class="wrap sub">{s.user_agent.slice(0, 80)}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/if}
 
 <Dialog open={pwOpen} title="Change your password" onclose={() => { pwOpen = false; }}>
   <form onsubmit={submitPassword}>

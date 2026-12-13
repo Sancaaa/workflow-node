@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AlertTriangle, RefreshCw } from '@lucide/svelte';
   import { api } from '../api';
   import type { ComplianceRow } from '../types';
 
@@ -8,6 +9,17 @@
   let rows = $state<ComplianceRow[]>([]);
   let loading = $state(true);
   let errorMsg = $state('');
+
+  const groupedErrors = $derived.by(() => {
+    const map = new Map<string, string[]>();
+    for (const r of rows) {
+      if (!r.error) continue;
+      const list = map.get(r.error) || [];
+      list.push(r.name);
+      map.set(r.error, list);
+    }
+    return [...map.entries()].map(([message, apps]) => ({ message, apps }));
+  });
 
   async function load() {
     const r = await api<{
@@ -21,6 +33,7 @@
       errorMsg = r.error || 'Could not load compliance.';
       return;
     }
+    errorMsg = '';
     pipelines = r.data.pipelines || '';
     latestTag = r.data.latest_tag || '';
     latestError = r.data.latest_error || '';
@@ -36,14 +49,32 @@
   <div>
     <h1>Compliance</h1>
     <p class="desc">
-      Calls to shared <span class="mono">{pipelines || 'Sancaaa/pipelines'}</span> workflows and commit-SHA pinning.
-      {#if latestTag}Latest release: <span class="mono">{latestTag}</span>{/if}
+      Shared <span class="mono">{pipelines || 'Sancaaa/pipelines'}</span> workflows and commit-SHA pins.
+      {#if latestTag}Latest: <span class="mono">{latestTag}</span>{/if}
     </p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-small" type="button" onclick={() => load()}>
+      <RefreshCw size={14} /> Refresh
+    </button>
   </div>
 </header>
 
 {#if latestError}
   <div class="notice">{latestError}</div>
+{/if}
+
+{#if groupedErrors.length > 0}
+  <div class="notice">
+    <div>
+      <strong><AlertTriangle size={14} /> Unable to inspect workflows:</strong>
+      <ul class="notice-list">
+        {#each groupedErrors as err}
+          <li>{err.message} ({err.apps.join(', ')})</li>
+        {/each}
+      </ul>
+    </div>
+  </div>
 {/if}
 
 {#if loading}
@@ -61,7 +92,7 @@
           <td class="name">{row.name}<div class="sub">{row.owner}/{row.repo}</div></td>
           <td>
             {#if row.error}
-              <span class="danger">{row.error}</span>
+              <span class="tag tag-muted" title={row.error}>Unavailable</span>
             {:else if row.calls.length === 0}
               <span class="sub">None</span>
             {:else}
@@ -74,10 +105,12 @@
             {/if}
           </td>
           <td>
-            {#if row.flagged}
-              <span class="warn">{row.flag}</span>
+            {#if row.error}
+              <span class="tag tag-danger" title={row.error}><AlertTriangle size={12} /> Error</span>
+            {:else if row.flagged}
+              <span class="tag tag-warn">{row.flag}</span>
             {:else}
-              <span class="st-ok">OK</span>
+              <span class="tag tag-ok">OK</span>
             {/if}
           </td>
         </tr>

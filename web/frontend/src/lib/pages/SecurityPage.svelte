@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AlertTriangle, RefreshCw } from '@lucide/svelte';
   import { api, formatIso } from '../api';
   import type { SecurityRow } from '../types';
 
@@ -7,6 +8,21 @@
   let loading = $state(true);
   let errorMsg = $state('');
 
+  const groupedErrors = $derived.by(() => {
+    const map = new Map<string, Set<string>>();
+    for (const app of rows) {
+      for (const tool of tools) {
+        const cell = app.cells[tool];
+        if (cell && (cell.state === 'refused' || cell.state === 'error') && cell.message) {
+          const set = map.get(cell.message) || new Set<string>();
+          set.add(app.name);
+          map.set(cell.message, set);
+        }
+      }
+    }
+    return [...map.entries()].map(([message, apps]) => ({ message, apps: [...apps] }));
+  });
+
   async function load() {
     const r = await api<{ tools: string[]; apps: SecurityRow[] }>('GET', '/api/security');
     loading = false;
@@ -14,6 +30,7 @@
       errorMsg = r.error || 'Could not load security summaries.';
       return;
     }
+    errorMsg = '';
     tools = r.data.tools || [];
     rows = r.data.apps || [];
   }
@@ -26,9 +43,27 @@
 <header class="page-head">
   <div>
     <h1>Security</h1>
-    <p class="desc">Latest scan summary artifacts reported by each repository.</p>
+    <p class="desc">Latest scanner summary artifacts per repository.</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-small" type="button" onclick={() => load()}>
+      <RefreshCw size={14} /> Refresh
+    </button>
   </div>
 </header>
+
+{#if groupedErrors.length > 0}
+  <div class="notice">
+    <div>
+      <strong><AlertTriangle size={14} /> Scanner summaries unavailable:</strong>
+      <ul class="notice-list">
+        {#each groupedErrors as ge}
+          <li>{ge.message} ({ge.apps.join(', ')})</li>
+        {/each}
+      </ul>
+    </div>
+  </div>
+{/if}
 
 {#if loading}
   <p class="sub">Loading security matrix…</p>
@@ -56,7 +91,7 @@
               {#if !cell || cell.state === 'none'}
                 <span class="sub">None</span>
               {:else if cell.state === 'refused' || cell.state === 'error'}
-                <span class="sec-problem">{cell.message}</span>
+                <span class="sub" title={cell.message}>—</span>
               {:else}
                 <div class="sec-counts">
                   C:{cell.critical} H:{cell.high} M:{cell.medium} L:{cell.low}

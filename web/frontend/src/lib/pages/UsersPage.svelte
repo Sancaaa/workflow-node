@@ -150,7 +150,7 @@
 <header class="page-head">
   <div>
     <h1>Users</h1>
-    <p class="desc">Manage local accounts, TOTP enrollment, and per-app / per-environment RBAC grants.</p>
+    <p class="desc">Local accounts, 2FA status, and scoped app access.</p>
   </div>
   <div class="page-actions">
     <button class="btn btn-primary" type="button" onclick={() => { modalError = ''; createOpen = true; }}>
@@ -221,7 +221,7 @@
       <div>
         <h2><Shield size={16} /> Scoped App & Environment RBAC</h2>
         <div class="sub">
-          Granting at least one app role puts a non-admin user into strict scoped mode: all ungranted apps and environments return 403.
+          Granting at least one app role restricts a non-admin user to those apps and environments; ungranted targets are denied access.
         </div>
       </div>
     </div>

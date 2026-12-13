@@ -53,23 +53,26 @@
 
   const allItems = $derived.by(() => {
     const items: CommandItem[] = [
-      { id: 'nav-apps', label: 'Apps Overview', hint: '#/apps', target: { page: 'apps' } },
-      { id: 'nav-inbox', label: 'Failure Inbox & Logs', hint: '#/inbox', target: { page: 'inbox' } },
-      { id: 'nav-matrix', label: 'Environment Matrix & Rollback', hint: '#/matrix', target: { page: 'matrix' } },
-      { id: 'nav-security', label: 'Security Summaries', hint: '#/security', target: { page: 'security' } },
-      { id: 'nav-compliance', label: 'Pipelines Compliance', hint: '#/compliance', target: { page: 'compliance' } },
-      { id: 'nav-history', label: 'Audit History', hint: '#/history', target: { page: 'history' } },
-      { id: 'nav-profile', label: 'My Profile & Sessions', hint: '#/profile', target: { page: 'profile' } },
+      { id: 'nav-apps', label: 'Apps', hint: '#/apps · Repositories & deploy actions', target: { page: 'apps' } },
+      { id: 'nav-inbox', label: 'Failure Inbox', hint: '#/inbox · Failed runs & log tails', target: { page: 'inbox' } },
+      { id: 'nav-matrix', label: 'Env Matrix', hint: '#/matrix · Live environments & rollbacks', target: { page: 'matrix' } },
+      { id: 'nav-security', label: 'Security', hint: '#/security · Scanner summaries', target: { page: 'security' } },
+      { id: 'nav-compliance', label: 'Compliance', hint: '#/compliance · Shared pipelines & pins', target: { page: 'compliance' } },
+      { id: 'nav-history', label: 'History', hint: '#/history · Security & audit log', target: { page: 'history' } },
+      { id: 'nav-profile', label: 'Profile', hint: '#/profile · Password, TOTP & sessions', target: { page: 'profile' } },
     ];
     if (isAdmin) {
       items.push(
-        { id: 'nav-templates', label: 'Workflow Templates & Bulk PR', hint: '#/templates', target: { page: 'templates' } },
-        { id: 'nav-secrets', label: 'OpenBao Secrets Sync', hint: '#/secrets', target: { page: 'secrets' } },
-        { id: 'nav-users', label: 'Users & Scoped RBAC', hint: '#/users', target: { page: 'users' } },
-        { id: 'nav-settings', label: 'Settings & Config-as-Code', hint: '#/settings', target: { page: 'settings' } },
+        { id: 'nav-templates', label: 'Templates', hint: '#/templates · Workflow templates & bulk PR', target: { page: 'templates' } },
+        { id: 'nav-secrets', label: 'Secrets', hint: '#/secrets · OpenBao sync & GitHub inventory', target: { page: 'secrets' } },
+        { id: 'nav-users', label: 'Users', hint: '#/users · Accounts & scoped RBAC', target: { page: 'users' } },
+        { id: 'nav-settings', label: 'Settings', hint: '#/settings · Freeze, GitHub & Config-as-Code', target: { page: 'settings' } },
       );
     }
+    const seenIds = new Set<number>();
     for (const app of apps) {
+      if (seenIds.has(app.id)) continue;
+      seenIds.add(app.id);
       items.push({
         id: `app-${app.id}`,
         label: `App: ${app.name}`,

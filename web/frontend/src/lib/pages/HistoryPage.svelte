@@ -1,10 +1,28 @@
 <script lang="ts">
+  import { RefreshCw } from '@lucide/svelte';
   import { ACTION_LABELS, api, formatUnix, safeGitHubUrl } from '../api';
   import type { HistoryEvent } from '../types';
 
   let events = $state<HistoryEvent[]>([]);
   let loading = $state(true);
   let errorMsg = $state('');
+  let search = $state('');
+  let resultFilter = $state('all');
+
+  const filtered = $derived.by(() => {
+    const q = search.trim().toLowerCase();
+    return events.filter((ev) => {
+      if (resultFilter !== 'all' && ev.result !== resultFilter) return false;
+      if (!q) return true;
+      const actionLabel = (ACTION_LABELS[ev.action] || ev.action).toLowerCase();
+      return (
+        (ev.username || '').toLowerCase().includes(q) ||
+        actionLabel.includes(q) ||
+        (ev.target || '').toLowerCase().includes(q) ||
+        (ev.detail || '').toLowerCase().includes(q)
+      );
+    });
+  });
 
   async function load() {
     const r = await api<{ events: HistoryEvent[] }>('GET', '/api/history');
@@ -13,7 +31,8 @@
       errorMsg = r.error || 'Could not load history.';
       return;
     }
-    events = r.data.events || [];
+    errorMsg = '';
+    events = (r.data.events || []).slice().sort((a, b) => (b.at - a.at) || (b.id - a.id));
   }
 
   $effect(() => {
@@ -30,23 +49,44 @@
 <header class="page-head">
   <div>
     <h1>History</h1>
-    <p class="desc">Audit trail of logins, permission refusals, dispatches, gate overrides, freeze switches, and webhooks.</p>
+    <p class="desc">Security, access, and deployment audit log.</p>
+  </div>
+  <div class="page-actions">
+    <button class="btn btn-small" type="button" onclick={() => load()}>
+      <RefreshCw size={14} /> Refresh
+    </button>
   </div>
 </header>
+
+<div class="toolbar toolbar-end">
+  <label class="field">
+    <span>Search</span>
+    <input class="input input-small" type="search" placeholder="User, target, action…" bind:value={search} />
+  </label>
+  <label class="field">
+    <span>Result</span>
+    <select class="input input-small" bind:value={resultFilter}>
+      <option value="all">All</option>
+      <option value="ok">ok</option>
+      <option value="refused">refused</option>
+      <option value="failed">failed</option>
+    </select>
+  </label>
+</div>
 
 {#if loading}
   <p class="sub">Loading audit trail…</p>
 {:else if errorMsg}
   <div class="notice">{errorMsg}</div>
-{:else if events.length === 0}
-  <div class="empty">No history events yet.</div>
+{:else if filtered.length === 0}
+  <div class="empty">No matching history events.</div>
 {:else}
   <table>
     <thead>
       <tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>Result</th><th>Detail</th><th class="col-hide">IP</th></tr>
     </thead>
     <tbody>
-      {#each events as ev (ev.id)}
+      {#each filtered as ev, idx (`${ev.id}-${idx}`)}
         {@const url = extractRunLink(ev)}
         <tr>
           <td class="num sub">{formatUnix(ev.at)}</td>

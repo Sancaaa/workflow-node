@@ -208,14 +208,23 @@
       default: return d;
     }
   }
+
+  const groupedInventoryErrors = $derived.by(() => {
+    const map = new Map<string, string[]>();
+    for (const r of rows) {
+      if (r.state !== 'error' || !r.message) continue;
+      const list = map.get(r.message) || [];
+      list.push(r.name);
+      map.set(r.message, list);
+    }
+    return [...map.entries()].map(([message, appNames]) => ({ message, appNames }));
+  });
 </script>
 
 <header class="page-head">
   <div>
-    <h1>Secrets &amp; OpenBao Bridge</h1>
-    <p class="desc">
-      One-way OpenBao KV v2 → GitHub push via NaCl sealed boxes and Actions variables, plus repository secret inventory. Secret values are never stored in workflow-node.
-    </p>
+    <h1>Secrets</h1>
+    <p class="desc">OpenBao sync mappings and GitHub secret inventory.</p>
   </div>
   <div class="page-actions">
     <button class="btn btn-small" type="button" onclick={() => load()}>
@@ -236,7 +245,7 @@
       <div>
         <h2><KeyRound size={16} /> OpenBao Connection</h2>
         <div class="sub">
-          {config.creds_set ? `Credentials stored (0600, updated ${formatUnix(config.creds_set_at)})` : 'No credentials configured yet'}
+          {config.creds_set ? `Credentials stored · updated ${formatUnix(config.creds_set_at)}` : 'No credentials configured yet'}
         </div>
       </div>
       <button class="btn btn-small" type="button" onclick={testOpenBao}>Test Connection</button>
@@ -274,14 +283,14 @@
         </div>
       {/if}
 
-      <div class="row">
+      <div class="row row-end">
         <label class="field">
           <span>{cfgMode === 'approle' ? 'New Secret ID (write-only)' : 'New Token (write-only)'}</span>
-          <input class="input" type="password" autocomplete="off" placeholder="Leave blank to keep existing credential" bind:value={cfgSecretCred} />
+          <input class="input" type="password" autocomplete="off" placeholder="Leave blank to keep existing" bind:value={cfgSecretCred} />
         </label>
         <label class="field">
-          <span>Admin password (required when changing credentials or protected-name guard)</span>
-          <input class="input" type="password" autocomplete="current-password" bind:value={cfgPassword} />
+          <span>Admin password</span>
+          <input class="input" type="password" autocomplete="current-password" placeholder="Required for credential or guard changes" bind:value={cfgPassword} />
         </label>
       </div>
 
@@ -361,7 +370,13 @@
                 >
                   Sync…
                 </button>
-                <button class="btn btn-small btn-danger-text" type="button" onclick={() => deleteMapping(m.id)}>
+                <button
+                  class="btn btn-small btn-danger-text"
+                  type="button"
+                  aria-label={`Delete mapping ${m.target_name}`}
+                  title="Delete mapping"
+                  onclick={() => deleteMapping(m.id)}
+                >
                   <Trash2 size={12} />
                 </button>
               </td>
@@ -376,28 +391,40 @@
     <div class="section-head">
       <div>
         <h2>Repository Actions Secrets Inventory</h2>
-        <div class="sub">Names and age only across all managed apps (FN6).</div>
+        <div class="sub">Secret names and age across managed apps.</div>
       </div>
     </div>
-    {#each rows as app (app.id)}
-      <h3>{app.name} <span class="sub">({app.owner}/{app.repo})</span></h3>
-      {#if app.state === 'error'}
-        <div class="notice">{app.message}</div>
-      {:else if app.secrets.length === 0}
-        <p class="sub">No Actions secrets.</p>
-      {:else}
-        <table>
-          <thead><tr><th>Name</th><th>Last updated</th><th>Age</th></tr></thead>
-          <tbody>
-            {#each app.secrets as sec}
-              <tr class={sec.old ? 'secret-old' : ''}>
-                <td class="mono name">{sec.name}</td>
-                <td class="num">{formatIso(sec.updated_at)}</td>
-                <td>{#if sec.old}<span class="warn">Older than 180d</span>{:else}OK{/if}</td>
-              </tr>
+    {#if groupedInventoryErrors.length > 0}
+      <div class="notice">
+        <div>
+          <strong>Unable to read repository secrets:</strong>
+          <ul class="notice-list">
+            {#each groupedInventoryErrors as ge}
+              <li>{ge.message} ({ge.appNames.join(', ')})</li>
             {/each}
-          </tbody>
-        </table>
+          </ul>
+        </div>
+      </div>
+    {/if}
+    {#each rows as app (app.id)}
+      {#if app.state !== 'error'}
+        <h3>{app.name} <span class="sub">({app.owner}/{app.repo})</span></h3>
+        {#if app.secrets.length === 0}
+          <p class="sub">No Actions secrets.</p>
+        {:else}
+          <table>
+            <thead><tr><th>Name</th><th>Last updated</th><th>Age</th></tr></thead>
+            <tbody>
+              {#each app.secrets as sec}
+                <tr class={sec.old ? 'secret-old' : ''}>
+                  <td class="mono name">{sec.name}</td>
+                  <td class="num">{formatIso(sec.updated_at)}</td>
+                  <td>{#if sec.old}<span class="warn">Older than 180d</span>{:else}OK{/if}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
       {/if}
     {/each}
   </section>

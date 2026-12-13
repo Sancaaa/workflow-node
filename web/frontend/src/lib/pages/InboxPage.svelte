@@ -22,6 +22,21 @@
   let logsErr = $state('');
   let logTails = $state<JobLogTail[]>([]);
 
+  const groupedRepoErrors = $derived.by(() => {
+    const map = new Map<string, string[]>();
+    for (const re of repoErrors) {
+      const list = map.get(re.error) || [];
+      list.push(re.app_name);
+      map.set(re.error, list);
+    }
+    return [...map.entries()].map(([message, appNames]) => ({ message, appNames }));
+  });
+
+  const allSelectedErrored = $derived.by(() => {
+    const selectedCount = appFilter ? 1 : apps.length;
+    return selectedCount > 0 && repoErrors.length >= selectedCount;
+  });
+
   function keyOf(item: InboxFailureItem): string {
     return `${item.app_id}:${item.id}`;
   }
@@ -126,7 +141,7 @@
 <header class="page-head">
   <div>
     <h1>Failure Inbox</h1>
-    <p class="desc">Cross-repository view of failed runs with memory-only failed-step log tails and bulk re-run recovery.</p>
+    <p class="desc">Failed runs and quick re-run recovery.</p>
   </div>
   <div class="page-actions">
     <button class="btn btn-small" type="button" onclick={() => loadInbox()}>
@@ -135,7 +150,7 @@
   </div>
 </header>
 
-<div class="toolbar">
+<div class="toolbar toolbar-end">
   <label class="field">
     <span>Repository</span>
     <select class="input input-small" bind:value={appFilter}>
@@ -164,19 +179,23 @@
 {#if actionNote}
   <div class="notice st-ok">{actionNote}</div>
 {/if}
-{#if repoErrors.length > 0}
+{#if groupedRepoErrors.length > 0}
   <div class="notice">
     <div>
-      <strong>Some repositories could not be read:</strong>
-      {#each repoErrors as re}
-        <div class="sub">{re.app_name}: {re.error}</div>
-      {/each}
+      <strong><AlertTriangle size={14} /> Unable to read repositories:</strong>
+      <ul class="notice-list">
+        {#each groupedRepoErrors as ge}
+          <li>{ge.message} ({ge.appNames.join(', ')})</li>
+        {/each}
+      </ul>
     </div>
   </div>
 {/if}
 
 {#if loading}
   <p class="sub">Loading failed runs across repositories…</p>
+{:else if failures.length === 0 && allSelectedErrored}
+  <div class="empty">Unable to inspect failed runs while GitHub connections have errors above.</div>
 {:else if failures.length === 0}
   <div class="empty">No failed runs found across the selected repositories.</div>
 {:else}

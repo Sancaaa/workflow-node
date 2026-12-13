@@ -28,6 +28,17 @@
     rollbackRow?.deploy_buttons.find((b) => b.id === selectedBtnId) ?? null,
   );
 
+  const groupedErrors = $derived.by(() => {
+    const map = new Map<string, string[]>();
+    for (const r of rows) {
+      if (!r.error) continue;
+      const list = map.get(r.error) || [];
+      list.push(r.app_name);
+      map.set(r.error, list);
+    }
+    return [...map.entries()].map(([message, appNames]) => ({ message, appNames }));
+  });
+
   function envCell(row: MatrixAppRow, envName: string): EnvironmentView | undefined {
     return row.environments.find((e) => e.name === envName);
   }
@@ -103,8 +114,8 @@
 
 <header class="page-head">
   <div>
-    <h1>Environment &amp; Drift Matrix</h1>
-    <p class="desc">Cross-repo live versions by environment, commits ahead of Production, and guarded Quick Rollback.</p>
+    <h1>Env Matrix</h1>
+    <p class="desc">Live versions by environment, drift, and rollbacks.</p>
   </div>
   <div class="page-actions">
     <button class="btn btn-small" type="button" onclick={() => loadMatrix()}>
@@ -127,6 +138,18 @@
 {/if}
 {#if statusMsg}
   <div class="notice st-ok">{statusMsg}</div>
+{/if}
+{#if groupedErrors.length > 0}
+  <div class="notice">
+    <div>
+      <strong><AlertTriangle size={14} /> Drift comparison unavailable:</strong>
+      <ul class="notice-list">
+        {#each groupedErrors as ge}
+          <li>{ge.message} ({ge.appNames.join(', ')})</li>
+        {/each}
+      </ul>
+    </div>
+  </div>
 {/if}
 
 {#if loading}
@@ -176,7 +199,7 @@
           {/each}
           <td>
             {#if row.error}
-              <span class="danger">{row.error}</span>
+              <span class="tag tag-muted" title={row.error}>Unavailable</span>
             {:else if row.ahead_of_prod !== undefined}
               {@const cmpUrl = safeGitHubUrl(row.compare_url)}
               {#if cmpUrl}

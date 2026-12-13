@@ -187,13 +187,13 @@ tr.secret-old td.num { color: var(--warn-text); }
 }
 .btn:hover { border-color: var(--border-hover); }
 .btn-small { height: 28px; padding: 0 10px; gap: 6px; font-size: 13px; }
-.btn:disabled { color: var(--text-disabled); cursor: default; }
+.btn:disabled { opacity: 0.52; color: var(--text-muted); cursor: default; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.btn-primary:disabled { color: var(--on-accent); opacity: 0.6; }
+.btn-primary:disabled { color: var(--on-accent); opacity: 0.45; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
 .btn-danger:hover { opacity: 0.9; }
-.btn-danger:disabled { opacity: 0.6; color: var(--on-accent); }
+.btn-danger:disabled { opacity: 0.45; color: var(--on-accent); }
 .btn-danger-text { color: var(--danger-text); }
 .link-button { background: none; border: 0; padding: 0; color: var(--text-link); font: inherit; cursor: pointer; }
 .link-button:hover { text-decoration: underline; }
@@ -297,18 +297,218 @@ textarea.input { height: auto; padding: 8px 12px; font-family: var(--mono); font
 .digest { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 .sha { font-family: var(--mono); font-size: 13px; }
 
-@media (max-width: 1024px) {
+/* ----------------------------------------------------- Sidebar hierarchy & shell */
+
+.mobile-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-app);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+.mobile-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  .sidebar { width: 216px; }
+  .main { padding: 24px 28px 80px; }
+}
+@media (max-width: 900px) {
   .app { flex-direction: column; }
-  .sidebar { position: static; width: auto; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
-  .nav { flex-direction: row; flex-wrap: wrap; padding-bottom: 8px; }
-  .nav-label { display: none; }
-  .main { padding: 24px; }
+  .mobile-bar { display: flex; }
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 50;
+    width: 256px;
+    height: 100vh;
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
+    transform: translateX(-100%);
+    transition: transform 0.18s ease;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-pop);
+  }
+  .sidebar-backdrop { display: block; }
+  .main { padding: 20px 16px 72px; }
 }
 @media (max-width: 768px) {
   .col-hide { display: none; }
   h1 { font-size: 24px; }
   .facts { grid-template-columns: 120px 1fr; }
   .row, .row.three { grid-template-columns: 1fr; }
+}
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.icon-button:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+.sidebar-search-wrap {
+  padding: 4px 8px 8px;
+}
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.sidebar-search:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+.sidebar-search-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.kbd-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: var(--bg-app);
+  color: var(--text-muted);
+}
+.nav-label { padding: 12px 10px 4px; font-size: 11px; }
+.nav-label:first-child { padding-top: 4px; }
+.sidebar-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sidebar-foot-row .nav-btn {
+  flex: 1;
+  min-width: 0;
+}
+.role-pill {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: auto;
+  flex: none;
+}
+
+/* ----------------------------------------------------- Tabs, badges, alignment & contrast */
+
+.sub-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  margin: 16px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-app);
+}
+.sub-tabs .btn-small {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+.sub-tabs .btn-small:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.sub-tabs .btn-small.active {
+  background: var(--bg);
+  border-color: var(--border-input);
+  color: var(--text);
+  box-shadow: var(--shadow-button);
+}
+
+.toolbar-end {
+  align-items: flex-end;
+  gap: 8px;
+}
+.toolbar-end .input-small {
+  min-width: 120px;
+  max-width: 170px;
+}
+.toolbar-end .inline-form {
+  gap: 6px;
+  margin-top: 0;
+}
+.row-end {
+  align-items: end;
+}
+.card-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+}
+.card-title-btn:hover {
+  color: var(--text-link);
+}
+.tag-ok {
+  color: var(--ok-text);
+}
+.tag-muted {
+  color: var(--text-muted);
+}
+.notice-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.freeze-reason-input {
+  min-width: 280px;
+  flex: 1 1 280px;
+}
+.btn-icon {
+  padding: 0 8px;
+}
+.dispatch-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+  font-size: 12px;
 }
 
 /* ----------------------------------------------------- workflow canvas (FN13) */
@@ -326,6 +526,29 @@ textarea.input { height: auto; padding: 8px 12px; font-family: var(--mono); font
   border-radius: var(--radius);
   background: var(--bg-app);
   overflow: hidden;
+}
+.canvas-board .svelte-flow__controls {
+  box-shadow: var(--shadow-button);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.canvas-board .svelte-flow__controls-button {
+  background: var(--bg);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  fill: currentColor;
+}
+.canvas-board .svelte-flow__controls-button:hover {
+  background: var(--bg-active);
+}
+.canvas-board .svelte-flow__controls-button svg {
+  fill: currentColor;
+  stroke: currentColor;
+}
+.canvas-board .svelte-flow__attribution {
+  background: var(--bg-app);
+  color: var(--text-muted);
 }
 .canvas-panel {
   border: 1px solid var(--border);

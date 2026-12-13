@@ -151,7 +151,7 @@
         />
       </label>
     {:else}
-      <p class="sub">Signed in as <strong>{username}</strong>. Enter your 6-digit authenticator code.</p>
+      <p class="sub">Verifying login for <strong>{username}</strong>. Enter your 6-digit authenticator code.</p>
       <label class="field">
         <span><Lock size={14} /> One-time code</span>
         <input

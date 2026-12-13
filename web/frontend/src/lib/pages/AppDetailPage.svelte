@@ -20,12 +20,13 @@
 
   interface Props {
     appId: number;
+    knownApp?: AppInfo | null;
     isAdmin: boolean;
     onback: () => void;
     onopencanvas: () => void;
   }
 
-  let { appId, isAdmin, onback, onopencanvas }: Props = $props();
+  let { appId, knownApp = null, isAdmin, onback, onopencanvas }: Props = $props();
 
   let app = $state<AppInfo>({ id: 0, name: '', owner: '', repo: '', url: '' });
   let workflows = $state<WorkflowItem[]>([]);
@@ -38,6 +39,7 @@
   let refreshSeconds = $state(10);
   let loading = $state(true);
   let errorMsg = $state('');
+  let forbidden = $state(false);
 
   let workflowFilter = $state('');
   let branchFilter = $state('');
@@ -77,9 +79,16 @@
 
     loading = false;
     if (!runsRes.ok) {
+      forbidden = runsRes.status === 403;
       errorMsg = runsRes.error || 'Could not load app.';
+      if (runsRes.data && (runsRes.data as { app?: AppInfo }).app?.name) {
+        app = (runsRes.data as { app: AppInfo }).app;
+      } else if (knownApp && !app.name) {
+        app = { ...knownApp };
+      }
       return;
     }
+    forbidden = false;
     errorMsg = '';
     app = runsRes.data.app;
     workflows = runsRes.data.workflows || [];
@@ -98,6 +107,19 @@
 
   $effect(() => {
     void appId;
+    app = knownApp ? { ...knownApp } : { id: appId, name: '', owner: '', repo: '', url: '' };
+    loading = true;
+    errorMsg = '';
+    forbidden = false;
+    workflows = [];
+    runs = [];
+    buttons = [];
+    releases = [];
+    environments = [];
+    void loadData();
+  });
+
+  $effect(() => {
     void workflowFilter;
     void sseStore.updateVersion;
     void loadData();
@@ -228,9 +250,11 @@
     {/if}
   </div>
   <div class="page-actions">
-    <button class="btn btn-small btn-primary" type="button" onclick={onopencanvas}>
-      Workflow Canvas
-    </button>
+    {#if !forbidden}
+      <button class="btn btn-small btn-primary" type="button" onclick={onopencanvas}>
+        Workflow Canvas
+      </button>
+    {/if}
     <button class="btn btn-small" type="button" onclick={() => loadData()}>
       <RefreshCw size={14} /> Refresh
     </button>
