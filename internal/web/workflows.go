@@ -16,16 +16,16 @@ import (
 // Workflow IR, 3-domain Compiler, Manual Drift & PR Escalation API (FN13, OD-59).
 
 type designerWorkflowView struct {
-	File        string                     `json:"file"`
-	Managed     bool                       `json:"managed"`
-	IRHash      string                     `json:"ir_hash,omitempty"`
-	IR          *workflow.WorkflowIR       `json:"ir,omitempty"`
-	Compiled    *compiler.CompileResult    `json:"compiled,omitempty"`
-	Drift       *compiler.DriftReport      `json:"drift,omitempty"`
-	Inspection  *workflow.LegacyInspection `json:"inspection,omitempty"`
-	GitHubYAML  string                     `json:"github_yaml,omitempty"`
-	UpdatedAt   int64                      `json:"updated_at,omitempty"`
-	UpdatedBy   string                     `json:"updated_by,omitempty"`
+	File       string                     `json:"file"`
+	Managed    bool                       `json:"managed"`
+	IRHash     string                     `json:"ir_hash,omitempty"`
+	IR         *workflow.WorkflowIR       `json:"ir,omitempty"`
+	Compiled   *compiler.CompileResult    `json:"compiled,omitempty"`
+	Drift      *compiler.DriftReport      `json:"drift,omitempty"`
+	Inspection *workflow.LegacyInspection `json:"inspection,omitempty"`
+	GitHubYAML string                     `json:"github_yaml,omitempty"`
+	UpdatedAt  int64                      `json:"updated_at,omitempty"`
+	UpdatedBy  string                     `json:"updated_by,omitempty"`
 }
 
 func cleanWorkflowFilename(raw string) (string, error) {
@@ -215,9 +215,13 @@ func (s *Server) saveWorkflowIR(w http.ResponseWriter, r *http.Request, me store
 	}
 	compiled, err := compiler.Compile(ir)
 	if err != nil {
+		findings := []workflow.LintFinding{}
+		if compiled != nil {
+			findings = compiled.Findings
+		}
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error":    err.Error(),
-			"findings": func() []workflow.LintFinding { if compiled != nil { return compiled.Findings }; return []workflow.LintFinding{} }(),
+			"findings": findings,
 		})
 		return
 	}
@@ -249,10 +253,10 @@ func (s *Server) openWorkflowPR(w http.ResponseWriter, r *http.Request, me store
 		return
 	}
 	var req struct {
-		File               string          `json:"file"`
-		IR                 json.RawMessage `json:"ir"`
-		ConfirmGuardrails  bool            `json:"confirm_guardrails_override"`
-		OverwriteDrift     bool            `json:"overwrite_drift"`
+		File              string          `json:"file"`
+		IR                json.RawMessage `json:"ir"`
+		ConfirmGuardrails bool            `json:"confirm_guardrails_override"`
+		OverwriteDrift    bool            `json:"overwrite_drift"`
 	}
 	if !readJSONMax(w, r, &req, 256<<10) {
 		return

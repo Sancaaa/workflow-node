@@ -40,11 +40,18 @@
 
   interface Props {
     appId: number;
+    knownApp?: AppInfo | null;
     isAdmin: boolean;
+    userRole?: 'viewer' | 'operator' | 'admin';
     onback: () => void;
   }
 
-  let { appId, isAdmin, onback }: Props = $props();
+  let { appId, knownApp = null, isAdmin, userRole = 'viewer', onback }: Props = $props();
+  const canEdit = $derived(userRole !== 'viewer');
+
+  function normalizeWorkflowFile(file: string): string {
+    return String(file || '').replace(/^\.?\/?\.github\/workflows\//, '').trim();
+  }
 
   const nodeTypes = {
     job: CanvasJobNode,
@@ -73,7 +80,9 @@
   let prUrl = $state('');
   let busy = $state(false);
 
-  const selectedView = $derived(workflows.find((w) => w.file === selectedFile) ?? null);
+  const selectedView = $derived(
+    workflows.find((w) => normalizeWorkflowFile(w.file) === normalizeWorkflowFile(selectedFile)) ?? null,
+  );
   const selectedJob = $derived(ir.jobs.find((j) => j.id === selectedJobId) ?? null);
 
   function syncFlowFromIR(nextIR: WorkflowIR) {
@@ -119,15 +128,16 @@
   }
 
   function selectWorkflow(file: string) {
-    selectedFile = file;
+    const cleanFile = normalizeWorkflowFile(file);
+    selectedFile = cleanFile;
     prUrl = '';
     statusMsg = '';
     errorMsg = '';
     confirmGuardrails = false;
     overwriteDrift = false;
-    const item = workflows.find((w) => w.file === file);
+    const item = workflows.find((w) => normalizeWorkflowFile(w.file) === cleanFile);
     if (item?.ir) {
-      ir = structuredClone(item.ir);
+      ir = structuredClone($state.snapshot(item.ir));
       compiledYAML = item.compiled?.yaml || '';
       compiledHash = item.compiled?.ir_hash || item.ir_hash || '';
       lintFindings = item.compiled?.findings || [];
@@ -135,7 +145,7 @@
       selectedJobId = ir.jobs[0]?.id || '';
       syncFlowFromIR(ir);
     } else if (item?.inspection?.imported_ir) {
-      ir = structuredClone(item.inspection.imported_ir);
+      ir = structuredClone($state.snapshot(item.inspection.imported_ir));
       compiledYAML = item.github_yaml || '';
       compiledHash = '';
       lintFindings = item.inspection.findings || [];
@@ -155,7 +165,7 @@
   }
 
   function addNewWorkflow() {
-    let fname = newFileName.trim();
+    let fname = normalizeWorkflowFile(newFileName);
     if (!fname) return;
     if (!fname.endsWith('.yml') && !fname.endsWith('.yaml')) {
       fname += '.yml';
@@ -174,6 +184,15 @@
 
   $effect(() => {
     void appId;
+    app = knownApp ? { ...knownApp } : { id: appId, name: '', owner: '', repo: '', url: '' };
+    loading = true;
+    errorMsg = '';
+    statusMsg = '';
+    prUrl = '';
+    compiledYAML = '';
+    compiledHash = '';
+    lintFindings = [];
+    drift = null;
     void loadDesigner();
   });
 
@@ -262,10 +281,11 @@
     busy = true;
     errorMsg = '';
     statusMsg = '';
+    const file = normalizeWorkflowFile(selectedFile);
     const r = await api<{ compiled?: CompileResult; drift?: DriftReport; findings?: LintFinding[]; error?: string }>(
       'POST',
       `/api/apps/${appId}/workflows/compile`,
-      { file: selectedFile, ir },
+      { file, ir },
     );
     busy = false;
     if (!r.ok) {
@@ -284,10 +304,11 @@
     busy = true;
     errorMsg = '';
     statusMsg = '';
+    const file = normalizeWorkflowFile(selectedFile);
     const r = await api<{ compiled: CompileResult; findings?: LintFinding[] }>(
       'POST',
       `/api/apps/${appId}/workflows/save`,
-      { file: selectedFile, ir },
+      { file, ir },
     );
     busy = false;
     if (!r.ok) {
@@ -298,7 +319,7 @@
     compiledYAML = r.data.compiled.yaml;
     compiledHash = r.data.compiled.ir_hash;
     lintFindings = r.data.compiled.findings || [];
-    statusMsg = `Saved ${selectedFile} IR draft.`;
+    statusMsg = `Saved ${file} IR draft.`;
     await loadDesigner(true);
   }
 
@@ -307,6 +328,7 @@
     errorMsg = '';
     statusMsg = '';
     prUrl = '';
+    const file = normalizeWorkflowFile(selectedFile);
     const r = await api<{
       pull_request?: { number: number; url: string };
       drift?: DriftReport;
@@ -314,7 +336,7 @@
       findings?: LintFinding[];
       error?: string;
     }>('POST', `/api/apps/${appId}/workflows/pr`, {
-      file: selectedFile,
+      file,
       ir,
       confirm_guardrails_override: confirmGuardrails,
       overwrite_drift: overwriteDrift,
@@ -360,22 +382,23 @@
     <button class="link-button sub" type="button" onclick={onback}>
       <ArrowLeft size={14} /> Back to {app.name || `App #${appId}`}
     </button>
-    <h1>Workflow Designer &amp; PR Escalation</h1>
-    <p class="desc">
-      Visual IR graph → deterministic SHA-pinned least-privilege YAML → Pull Request only (never direct push to default branch).
-    </p>
+    <h1>Workflow Canvas</h1>
+    <p class="desc">Visual IR graph compiled to PR-only workflow YAML.</p>
   </div>
   <div class="page-actions">
-    <button class="btn btn-small" type="button" onclick={() => autoLayout('LR')}>
+    {#if !canEdit}
+      <span class="pill">Read-only</span>
+    {/if}
+    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => autoLayout('LR')}>
       <LayoutGrid size={14} /> Auto-Layout
     </button>
     <button class="btn btn-small" type="button" disabled={busy} onclick={compilePreview}>
       Compile &amp; Diff
     </button>
-    <button class="btn btn-small" type="button" disabled={busy} onclick={saveDraft}>
+    <button class="btn btn-small" type="button" disabled={busy || !canEdit} onclick={saveDraft}>
       <Save size={14} /> Save Draft
     </button>
-    <button class="btn btn-small btn-primary" type="button" disabled={busy} onclick={openPR}>
+    <button class="btn btn-small btn-primary" type="button" disabled={busy || !canEdit} onclick={openPR}>
       <GitPullRequest size={14} /> Open PR
     </button>
   </div>
@@ -403,31 +426,32 @@
         {/if}
       </div>
       {#if !readiness.codeowners_covers_workflows}
-        <button class="btn btn-small" type="button" disabled={busy} onclick={bootstrapGuardrails}>
+        <button class="btn btn-small" type="button" disabled={busy || !canEdit} onclick={bootstrapGuardrails}>
           Bootstrap Guardrails PR (.github/CODEOWNERS)
         </button>
       {/if}
     </div>
   {/if}
 
-  <div class="toolbar">
+  <div class="toolbar toolbar-end">
     <label class="field">
       <span>Workflow file</span>
       <select class="input input-small" value={selectedFile} onchange={(e) => selectWorkflow(e.currentTarget.value)}>
         {#each workflows as wf}
-          <option value={wf.file}>{wf.file} {wf.managed ? '(IR)' : '(legacy)'}</option>
+          {@const cleanName = normalizeWorkflowFile(wf.file)}
+          <option value={cleanName}>{cleanName} {wf.managed ? '(IR)' : '(legacy)'}</option>
         {/each}
-        {#if !workflows.some((w) => w.file === selectedFile)}
-          <option value={selectedFile}>{selectedFile} (new draft)</option>
+        {#if !workflows.some((w) => normalizeWorkflowFile(w.file) === normalizeWorkflowFile(selectedFile))}
+          <option value={normalizeWorkflowFile(selectedFile)}>{normalizeWorkflowFile(selectedFile)} (new draft)</option>
         {/if}
       </select>
     </label>
     <div class="inline-form">
-      <input class="input input-small" type="text" placeholder="deploy-prod.yml" bind:value={newFileName} />
-      <button class="btn btn-small" type="button" onclick={addNewWorkflow}><Plus size={14} /> New IR</button>
+      <input class="input input-small" type="text" placeholder="deploy-prod.yml" disabled={!canEdit} bind:value={newFileName} />
+      <button class="btn btn-small" type="button" disabled={!canEdit} onclick={addNewWorkflow}><Plus size={14} /> New IR</button>
     </div>
-    <button class="btn btn-small" type="button" onclick={() => addJob('steps')}>+ Steps Job</button>
-    <button class="btn btn-small" type="button" onclick={() => addJob('reusable_caller')}>+ Reusable Caller</button>
+    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('steps')}>+ Steps Job</button>
+    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('reusable_caller')}>+ Reusable Caller</button>
   </div>
 
   {#if selectedView && !selectedView.managed && selectedView.inspection}
@@ -487,14 +511,14 @@
       </SvelteFlow>
     </div>
 
-    <aside class="canvas-panel">
+    <section class="canvas-panel" aria-label="Workflow inspector">
       <h3>Workflow Settings</h3>
       <label class="field">
         <span>Workflow name</span>
-        <input class="input" type="text" bind:value={ir.name} />
+        <input class="input" type="text" disabled={!canEdit} bind:value={ir.name} />
       </label>
       <label class="check">
-        <input type="checkbox" bind:checked={ir.button_ready} />
+        <input type="checkbox" disabled={!canEdit} bind:checked={ir.button_ready} />
         <span>Button-ready (workflow_dispatch + request_id + concurrency)</span>
       </label>
 
@@ -502,7 +526,7 @@
         <div class="section-head">
           <h3>Job: <span class="mono">{selectedJob.id}</span></h3>
           {#if ir.jobs.length > 1}
-            <button class="btn btn-small btn-danger-text" type="button" onclick={removeSelectedJob}>Remove</button>
+            <button class="btn btn-small btn-danger-text" type="button" disabled={!canEdit} onclick={removeSelectedJob}>Remove</button>
           {/if}
         </div>
         <label class="field">
@@ -576,6 +600,6 @@
         <h3>Compiled YAML {compiledHash ? `(${compiledHash.slice(0, 18)}…)` : ''}</h3>
         <pre class="yaml-pre">{compiledYAML}</pre>
       {/if}
-    </aside>
+    </section>
   </div>
 {/if}

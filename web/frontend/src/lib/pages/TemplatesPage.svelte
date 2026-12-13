@@ -58,9 +58,13 @@
     templates.find((t) => t.slug === selectedSlug) ?? templates[0] ?? null,
   );
 
+  function stripWorkflowsPrefix(file: string): string {
+    return String(file || '').replace(/^\.?\/?\.github\/workflows\//, '').trim();
+  }
+
   function selectTemplate(tpl: TemplateSpec) {
     selectedSlug = tpl.slug;
-    targetFile = tpl.default_file;
+    targetFile = stripWorkflowsPrefix(tpl.default_file);
     const nextParams: Record<string, string> = {};
     for (const p of tpl.params || []) {
       nextParams[p.name] = p.default || '';
@@ -84,9 +88,6 @@
     templates = tplRes.data.templates || [];
     pipelinesTag = tplRes.data.pipelines_tag || '';
     pipelinesSha = tplRes.data.pipelines_sha || '';
-    if (!newUses && pipelinesSha) {
-      newUses = `Sancaaa/pipelines/.github/workflows/security.yml@${pipelinesSha}`;
-    }
     if (templates.length > 0 && !templates.some((t) => t.slug === selectedSlug)) {
       selectTemplate(templates[0]);
     }
@@ -247,12 +248,10 @@
 
 <header class="page-head">
   <div>
-    <h1>Workflow Templates &amp; Bulk PR</h1>
-    <p class="sub">
-      Roll out deterministic SHA-pinned workflows or bump <code>Sancaaa/pipelines</code> pins across multiple repositories via independent pull requests.
-    </p>
+    <h1>Templates</h1>
+    <p class="desc">Roll out SHA-pinned workflows or bump shared pins via PR.</p>
   </div>
-  <div class="toolbar">
+  <div class="page-actions">
     {#if pipelinesSha}
       <span class="pill" title="Resolved Sancaaa/pipelines commit SHA">
         pipelines {pipelinesTag || 'latest'} @ {pipelinesSha.slice(0, 7)}
@@ -273,16 +272,16 @@
 {:else}
   <div class="canvas-shell">
     <section class="canvas-panel">
-      <div class="toolbar">
+      <div class="sub-tabs">
         <button
-          class={mode === 'template' ? 'btn btn-primary btn-small' : 'btn btn-small'}
+          class={mode === 'template' ? 'btn btn-small active' : 'btn btn-small'}
           type="button"
           onclick={() => { mode = 'template'; previews = []; applyResults = []; }}
         >
           <Layers size={14} /> Apply Template
         </button>
         <button
-          class={mode === 'bump_pin' ? 'btn btn-primary btn-small' : 'btn btn-small'}
+          class={mode === 'bump_pin' ? 'btn btn-small active' : 'btn btn-small'}
           type="button"
           onclick={() => { mode = 'bump_pin'; previews = []; applyResults = []; }}
         >
@@ -308,7 +307,7 @@
                   <div class="name">{tpl.name}</div>
                   <div class="sub">{tpl.description}</div>
                 </td>
-                <td><code>.github/workflows/{tpl.default_file}</code></td>
+                <td><code>.github/workflows/{stripWorkflowsPrefix(tpl.default_file)}</code></td>
                 <td>
                   <span class="pill">{tpl.built_in ? 'Built-in' : 'Custom'}</span>
                   {#if tpl.uses_pipelines_sha}
@@ -328,6 +327,7 @@
                       class="btn btn-small btn-danger-text"
                       type="button"
                       onclick={() => removeTemplate(tpl.slug)}
+                      aria-label="Delete custom template"
                       title="Delete custom template"
                     >
                       <Trash2 size={14} />
@@ -416,13 +416,13 @@
           onclick={runBulkApply}
         >
           <GitPullRequest size={16} />
-          {applyBusy ? 'Opening PRs…' : `Open PRs (${selectedAppIds.length} app)`}
+          {applyBusy ? 'Opening PRs…' : `Open PRs (${selectedAppIds.length} ${selectedAppIds.length === 1 ? 'app' : 'apps'})`}
         </button>
       </div>
 
       <label class="check">
         <input type="checkbox" bind:checked={overwriteDrift} />
-        <span>Overwrite repositories with manual YAML drift (<code>overwrite_drift</code>)</span>
+        <span>Overwrite repositories with manual YAML drift</span>
       </label>
       <label class="check">
         <input type="checkbox" bind:checked={confirmWarnings} />
@@ -435,7 +435,7 @@
       </div>
     </section>
 
-    <aside class="canvas-panel">
+    <section class="canvas-panel" aria-label="Target apps">
       <h3>Target Apps ({selectedAppIds.length}/{apps.length})</h3>
       <div class="toolbar">
         <button class="btn btn-small" type="button" onclick={selectAllApps}>Select all</button>
@@ -458,7 +458,7 @@
           </label>
         {/each}
       {/if}
-    </aside>
+    </section>
   </div>
 
   {#if applyResults.length > 0}
@@ -478,7 +478,7 @@
             {@const prHref = safeGitHubUrl(res.pull_request?.html_url)}
             <tr>
               <td class="name">{res.app_name}</td>
-              <td><code>.github/workflows/{res.file || '—'}</code></td>
+              <td><code>.github/workflows/{stripWorkflowsPrefix(res.file) || '—'}</code></td>
               <td>
                 {#if res.ok}
                   <span class="pill"><CheckCircle2 size={13} /> {res.message}</span>
@@ -509,7 +509,7 @@
         <div class="gate-box">
           <div class="toolbar">
             <strong>{p.app_name}</strong>
-            <span class="sub">{p.repo} · <code>.github/workflows/{p.file || '—'}</code></span>
+            <span class="sub">{p.repo} · <code>.github/workflows/{stripWorkflowsPrefix(p.file) || '—'}</code></span>
             {#if p.ir_hash}
               <span class="pill">{p.ir_hash.slice(0, 19)}…</span>
             {/if}

@@ -74,11 +74,11 @@ func (c *Client) writeSecretFile(targetPath, tmpPrefix string, content []byte, a
 	_, werr := tmp.Write(content)
 	cerr := tmp.Close()
 	if werr != nil || cerr != nil {
-		os.Remove(tmpName)
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("write the secret file: %w", errors.Join(werr, cerr))
 	}
 	if err := os.Rename(tmpName, targetPath); err != nil {
-		os.Remove(tmpName)
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("put the secret file in place: %w", err)
 	}
 	if clearCache {
@@ -124,7 +124,7 @@ func (c *Client) loadToken(account string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- path built from SecretsDir and validated login
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", &Error{Message: ErrNoToken.Error()}
 	}

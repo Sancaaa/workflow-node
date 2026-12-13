@@ -22,13 +22,13 @@ type LintFinding struct {
 // LegacyInspection summarizes an unmanaged GitHub Actions YAML file parsed by
 // actionlint (read-only view + security lint + optional IR import draft).
 type LegacyInspection struct {
-	File        string        `json:"file"`
-	Name        string        `json:"name"`
-	Managed     bool          `json:"managed"`
-	IRHash      string        `json:"ir_hash,omitempty"`
-	JobsCount   int           `json:"jobs_count"`
-	Findings    []LintFinding `json:"findings"`
-	ImportedIR  *WorkflowIR   `json:"imported_ir,omitempty"`
+	File       string        `json:"file"`
+	Name       string        `json:"name"`
+	Managed    bool          `json:"managed"`
+	IRHash     string        `json:"ir_hash,omitempty"`
+	JobsCount  int           `json:"jobs_count"`
+	Findings   []LintFinding `json:"findings"`
+	ImportedIR *WorkflowIR   `json:"imported_ir,omitempty"`
 }
 
 var (

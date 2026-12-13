@@ -47,10 +47,10 @@ func (f *secFake) api(w http.ResponseWriter, r *http.Request) {
 		}
 		id, ok := f.lists[key]
 		if !ok {
-			w.Write([]byte(`{"total_count":0,"artifacts":[]}`))
+			_, _ = w.Write([]byte(`{"total_count":0,"artifacts":[]}`))
 			return
 		}
-		fmt.Fprintf(w, `{"total_count":1,"artifacts":[{"id":%d,"name":"x","size_in_bytes":%d,"expired":false,`+
+		_, _ = fmt.Fprintf(w, `{"total_count":1,"artifacts":[{"id":%d,"name":"x","size_in_bytes":%d,"expired":false,`+
 			`"created_at":"2026-12-13T02:00:00Z","workflow_run":{"head_branch":"main"}}]}`, id, len(f.zips[id]))
 		return
 	}
@@ -71,7 +71,7 @@ func (f *secFake) storage(w http.ResponseWriter, r *http.Request) {
 	}
 	body := f.zips[id]
 	f.mu.Unlock()
-	w.Write(body)
+	_, _ = w.Write(body)
 }
 
 // add gives repo (such as "shop") an artifact for tool, whose zip holds text as
@@ -183,9 +183,9 @@ func TestSecurityShowsEveryCellAndOneFailureDoesNotFailTheOthers(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(saved) })
 
 	e, f := newSecEnv(t)
-	f.add(t, "shop", "gitleaks", 1, secSummary("gitleaks", "2026-12-13T02:00:00Z", 2))   // a day old
-	f.add(t, "shop", "trivy-fs", 2, secSummary("trivy-fs", "2026-12-05T12:00:00Z", 7))    // exactly 9 days old
-	f.fail("shop", "android-lint")                                                        // GitHub fails for this cell only
+	f.add(t, "shop", "gitleaks", 1, secSummary("gitleaks", "2026-12-13T02:00:00Z", 2)) // a day old
+	f.add(t, "shop", "trivy-fs", 2, secSummary("trivy-fs", "2026-12-05T12:00:00Z", 7)) // exactly 9 days old
+	f.fail("shop", "android-lint")                                                     // GitHub fails for this cell only
 	f.add(t, "api", "gitleaks", 3, strings.Replace(secSummary("gitleaks", "2026-12-13T02:00:00Z", 0), `"ignored":2`, `"ignored":2,"extra":1`, 1))
 	f.add(t, "api", "trivy-fs", 4, secSummary("trivy-fs", "2026-12-13T02:00:00Z", 1))
 	// shop's trivy-image and everything else of api has no artifact.

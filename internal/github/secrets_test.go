@@ -18,7 +18,7 @@ import (
 func TestRepoSecretsReadsNamesAndDatesAndNothingElse(t *testing.T) {
 	// A "value" field never comes from GitHub, but if it did, it must not get anywhere.
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"total_count":2,"secrets":[
+		_, _ = w.Write([]byte(`{"total_count":2,"secrets":[
 			{"name":"DEPLOY_KEY","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-06-01T12:30:00Z","value":"TOPSECRET"},
 			{"name":"` + strings.Repeat("N", maxShortText+5) + `","updated_at":"2026-12-01T00:00:00+02:00"}
 		]}`))
@@ -55,7 +55,7 @@ func TestRepoSecretsReadsNamesAndDatesAndNothingElse(t *testing.T) {
 
 func TestRepoSecretsPassesTheTotalThroughWhenThereAreMoreThanAreShown(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"total_count":250,"secrets":[{"name":"A","updated_at":"2026-06-01T00:00:00Z"}]}`))
+		_, _ = w.Write([]byte(`{"total_count":250,"secrets":[{"name":"A","updated_at":"2026-06-01T00:00:00Z"}]}`))
 	})
 	c, _ := newTestClient(t, f)
 
@@ -69,7 +69,7 @@ func TestRepoSecretsTurnsA403IntoTheHintAndKeepsOtherFailures(t *testing.T) {
 	status := http.StatusForbidden
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
-		w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
+		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token"}`))
 	})
 	c, _ := newTestClient(t, f)
 
@@ -91,7 +91,7 @@ func TestRepoSecretsTurnsA403IntoTheHintAndKeepsOtherFailures(t *testing.T) {
 
 func TestRepoSecretsRefusesABadDateWithoutPanicking(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"total_count":1,"secrets":[{"name":"A","updated_at":"yesterday"}]}`))
+		_, _ = w.Write([]byte(`{"total_count":1,"secrets":[{"name":"A","updated_at":"yesterday"}]}`))
 	})
 	c, _ := newTestClient(t, f)
 

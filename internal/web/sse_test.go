@@ -36,7 +36,7 @@ func TestSSEStreamsReadyHeartbeatAndSlowsPolling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("SSE status = %d, want 200", resp.StatusCode)
@@ -73,7 +73,7 @@ func TestSSEStreamsReadyHeartbeatAndSlowsPolling(t *testing.T) {
 		t.Fatalf("SSE events missing: ready=%v ping=%v update=%v (err=%v)", sawReady, sawPing, sawUpdate, scanner.Err())
 	}
 
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	// Give handler a moment to unsubscribe on disconnect.
 	deadline := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(deadline) && a.s.sse.count() > 0 {

@@ -259,13 +259,13 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("begin migration %d: %w", i+1, err)
 		}
 		if _, err := tx.Exec(migrations[i]); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return fmt.Errorf("migration %d: %w", i+1, err)
 		}
 		// PRAGMA takes no ? parameters. The number comes from our own loop, not
 		// from input.
 		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
-			tx.Rollback()
+			_ = tx.Rollback()
 			return fmt.Errorf("record migration %d: %w", i+1, err)
 		}
 		if err := tx.Commit(); err != nil {

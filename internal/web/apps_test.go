@@ -38,9 +38,9 @@ type fakeGH struct {
 	workflowText   string   // the text of deploy.yml; "" means the file is not there
 
 	// FN4: octo/shop has releases and one downloadable file, asset 5.
-	releases  string       // the JSON list of releases; "" means the list is not there
-	location  string       // where GitHub redirects a download to; "" means it answers 200 with a body
-	downloads []assetCall  // each request for the file itself (Accept: application/octet-stream)
+	releases  string      // the JSON list of releases; "" means the list is not there
+	location  string      // where GitHub redirects a download to; "" means it answers 200 with a body
+	downloads []assetCall // each request for the file itself (Accept: application/octet-stream)
 
 	// FN7: why a run failed.
 	failRun2   bool // run 2 of octo/shop ends in failure (it is a success otherwise)
@@ -103,7 +103,9 @@ func (f *fakeGH) lastRequestID() string {
 	var sent struct {
 		Inputs map[string]string `json:"inputs"`
 	}
-	json.Unmarshal([]byte(f.dispatches[len(f.dispatches)-1]), &sent)
+	if err := json.Unmarshal([]byte(f.dispatches[len(f.dispatches)-1]), &sent); err != nil {
+		return ""
+	}
 	return sent.Inputs["request_id"]
 }
 
@@ -159,38 +161,38 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch path {
 	case "/repos/octo/shop", "/repos/octo/api":
-		w.Write([]byte(`{"full_name":"octo/x","default_branch":"main"}`))
+		_, _ = w.Write([]byte(`{"full_name":"octo/x","default_branch":"main"}`))
 	case "/repos/octo/shop/actions/runs":
 		if wideRunsStatus != 0 && strings.Contains(r.URL.RawQuery, "per_page=100") {
 			w.WriteHeader(wideRunsStatus)
 			return
 		}
 		if runsJSON != "" {
-			w.Write([]byte(runsJSON))
+			_, _ = w.Write([]byte(runsJSON))
 			return
 		}
-		w.Write([]byte(`{"workflow_runs":[
+		_, _ = w.Write([]byte(`{"workflow_runs":[
 			{"id":3,"name":"Test","workflow_id":10,"status":"in_progress","conclusion":null,"head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/3","created_at":"2026-12-03T10:00:00Z"},
 			{"id":2,"name":"Deploy","workflow_id":20,"status":"completed","conclusion":"` + run2 + `","head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/2","created_at":"2026-12-03T09:00:00Z"},
 			{"id":1,"name":"Test","workflow_id":10,"status":"completed","conclusion":"failure","head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/1","created_at":"2026-12-03T08:00:00Z"}]}`))
 	case "/repos/octo/api/actions/runs":
-		w.Write([]byte(`{"workflow_runs":[{"id":9,"name":"Build","workflow_id":30,"status":"completed","conclusion":"success","head_branch":"main","html_url":"https://github.com/octo/api/actions/runs/9","created_at":"2026-12-03T10:00:00Z"}]}`))
+		_, _ = w.Write([]byte(`{"workflow_runs":[{"id":9,"name":"Build","workflow_id":30,"status":"completed","conclusion":"success","head_branch":"main","html_url":"https://github.com/octo/api/actions/runs/9","created_at":"2026-12-03T10:00:00Z"}]}`))
 	case "/repos/octo/shop/actions/workflows/10/runs":
-		w.Write([]byte(`{"workflow_runs":[{"id":3,"name":"Test","workflow_id":10,"status":"in_progress","head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/3"}]}`))
+		_, _ = w.Write([]byte(`{"workflow_runs":[{"id":3,"name":"Test","workflow_id":10,"status":"in_progress","head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/3"}]}`))
 	case "/repos/octo/shop/actions/runs/1/jobs", "/repos/octo/shop/actions/runs/2/jobs":
 		if jobsStatus != 0 {
 			w.WriteHeader(jobsStatus)
 			return
 		}
-		w.Write([]byte(webJobs))
+		_, _ = w.Write([]byte(webJobs))
 	case "/repos/octo/shop/check-runs/102/annotations":
-		w.Write([]byte(webAnnotations))
+		_, _ = w.Write([]byte(webAnnotations))
 	case "/repos/octo/shop/actions/workflows":
-		w.Write([]byte(`{"workflows":[{"id":10,"name":"Test","path":".github/workflows/test.yml"},{"id":20,"name":"Deploy","path":".github/workflows/deploy.yml"}]}`))
+		_, _ = w.Write([]byte(`{"workflows":[{"id":10,"name":"Test","path":".github/workflows/test.yml"},{"id":20,"name":"Deploy","path":".github/workflows/deploy.yml"}]}`))
 	case "/repos/octo/shop/actions/workflows/deploy.yml/dispatches":
 		if dispatchStatus != 0 {
 			w.WriteHeader(dispatchStatus)
-			w.Write([]byte(`{"message":"Unexpected inputs provided"}`))
+			_, _ = w.Write([]byte(`{"message":"Unexpected inputs provided"}`))
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -201,7 +203,7 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if noRunName {
 			title = "Deploy"
 		}
-		w.Write([]byte(`{"workflow_runs":[
+		_, _ = w.Write([]byte(`{"workflow_runs":[
 			{"id":76,"name":"Deploy","display_title":"Deploy 0000000000000000","workflow_id":20,"status":"completed","conclusion":"success","html_url":"https://github.com/octo/shop/actions/runs/76"},
 			{"id":77,"name":"Deploy","display_title":"` + title + `","workflow_id":20,"status":"queued","html_url":"https://github.com/octo/shop/actions/runs/77"}]}`))
 	case "/repos/octo/shop/actions/runs/77":
@@ -209,7 +211,7 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if state == "" {
 			state, conclusion = "completed", `"success"`
 		}
-		w.Write([]byte(`{"id":77,"name":"Deploy","workflow_id":20,"status":"` + state + `","conclusion":` + conclusion + `,"html_url":"https://github.com/octo/shop/actions/runs/77"}`))
+		_, _ = w.Write([]byte(`{"id":77,"name":"Deploy","workflow_id":20,"status":"` + state + `","conclusion":` + conclusion + `,"html_url":"https://github.com/octo/shop/actions/runs/77"}`))
 	case "/repos/octo/shop/contents/.github/workflows/deploy.yml":
 		if workflowText == "" {
 			w.WriteHeader(http.StatusNotFound)
@@ -217,13 +219,13 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		// GitHub wraps the base64 text in newlines.
 		encoded := base64.StdEncoding.EncodeToString([]byte(workflowText))
-		w.Write([]byte(`{"encoding":"base64","content":"` + encoded[:4] + `\n` + encoded[4:] + `\n"}`))
+		_, _ = w.Write([]byte(`{"encoding":"base64","content":"` + encoded[:4] + `\n` + encoded[4:] + `\n"}`))
 	case "/repos/octo/shop/releases":
 		if releases == "" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		w.Write([]byte(releases))
+		_, _ = w.Write([]byte(releases))
 	case "/repos/octo/shop/releases/assets/5":
 		if r.Header.Get("Accept") == "application/octet-stream" {
 			f.mu.Lock()
@@ -232,13 +234,13 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 			f.mu.Unlock()
 			if location == "" {
-				w.Write([]byte("raw-apk-bytes"))
+				_, _ = w.Write([]byte("raw-apk-bytes"))
 				return
 			}
 			http.Redirect(w, r, location, http.StatusFound)
 			return
 		}
-		w.Write([]byte(`{"id":5,"name":"shop-1.0.1.apk","size":4096}`))
+		_, _ = w.Write([]byte(`{"id":5,"name":"shop-1.0.1.apk","size":4096}`))
 	default: // octo/secret, and anything else: the token cannot see it
 		w.WriteHeader(http.StatusNotFound)
 	}

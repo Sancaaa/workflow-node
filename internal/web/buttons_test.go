@@ -402,12 +402,12 @@ func TestAskedInputsAndStrongConfirmAreCheckedOnTheServer(t *testing.T) {
 	// An asked value that does not match, is missing, is too long, or is not
 	// asked for at all: 400, and nothing is sent.
 	for why, values := range map[string]map[string]string{
-		"missing":          {},
-		"too short":        {"version": "1.2"},
-		"text before":      {"version": "x1.2.3"},
-		"text after":       {"version": "1.2.3 "},
-		"a command":        {"version": "1.2.3; rm -rf /"},
-		"too long":         {"version": strings.Repeat("1", 201)},
+		"missing":               {},
+		"too short":             {"version": "1.2"},
+		"text before":           {"version": "x1.2.3"},
+		"text after":            {"version": "1.2.3 "},
+		"a command":             {"version": "1.2.3; rm -rf /"},
+		"too long":              {"version": strings.Repeat("1", 201)},
 		"an input of one's own": {"version": "1.2.3", "extra": "x"},
 	} {
 		if got := e.press(release, e.operator, map[string]any{"values": values}); got != http.StatusBadRequest {
@@ -508,20 +508,20 @@ func TestButtonEditorValidatesAndWarns(t *testing.T) {
 	}
 	input := func(in ...map[string]any) []map[string]any { return in }
 	bad := map[string]map[string]any{
-		"request_id is reserved":  with("inputs", input(map[string]any{"name": "request_id", "value": "x"})),
-		"a bad input name":        with("inputs", input(map[string]any{"name": "a b", "value": "x"})),
-		"a name twice":            with("inputs", input(map[string]any{"name": "a", "value": "x"}, map[string]any{"name": "a", "value": "y"})),
-		"a bad pattern":           with("inputs", input(map[string]any{"name": "v", "ask": true, "pattern": "(["})),
-		"an asked one, no pattern": with("inputs", input(map[string]any{"name": "v", "ask": true})),
-		"ten inputs":              with("inputs", tooMany),
-		"a ref with ..":           with("ref", "main..x"),
-		"a ref with a space":      with("ref", "my branch"),
-		"a workflow path":         with("workflow", "../deploy.yml"),
+		"request_id is reserved":      with("inputs", input(map[string]any{"name": "request_id", "value": "x"})),
+		"a bad input name":            with("inputs", input(map[string]any{"name": "a b", "value": "x"})),
+		"a name twice":                with("inputs", input(map[string]any{"name": "a", "value": "x"}, map[string]any{"name": "a", "value": "y"})),
+		"a bad pattern":               with("inputs", input(map[string]any{"name": "v", "ask": true, "pattern": "(["})),
+		"an asked one, no pattern":    with("inputs", input(map[string]any{"name": "v", "ask": true})),
+		"ten inputs":                  with("inputs", tooMany),
+		"a ref with ..":               with("ref", "main..x"),
+		"a ref with a space":          with("ref", "my branch"),
+		"a workflow path":             with("workflow", "../deploy.yml"),
 		"a workflow that is not yaml": with("workflow", "deploy.sh"),
-		"a role nobody has":       with("role", "root"),
-		"a role that cannot press": with("role", "viewer"),
-		"an empty label":          with("label", "  "),
-		"a position too big":      with("position", 10000),
+		"a role nobody has":           with("role", "root"),
+		"a role that cannot press":    with("role", "viewer"),
+		"an empty label":              with("label", "  "),
+		"a position too big":          with("position", 10000),
 	}
 	for why, req := range bad {
 		rec := e.a.do("POST", "/api/apps/1/buttons", e.admin, req)

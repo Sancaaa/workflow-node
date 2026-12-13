@@ -79,7 +79,7 @@ func GetOpenBaoConfig(db *sql.DB) (OpenBaoConfig, error) {
 	if err != nil {
 		return OpenBaoConfig{}, fmt.Errorf("read OpenBao config: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	cfg := OpenBaoConfig{AuthMode: BaoAuthToken, AppRoleMount: "approle"}
 	for rows.Next() {
@@ -138,7 +138,7 @@ func SetOpenBaoConfig(db *sql.DB, cfg OpenBaoConfig) error {
 	if err != nil {
 		return fmt.Errorf("begin OpenBao config save: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	for k, v := range entries {
 		if _, err := tx.Exec(
@@ -183,7 +183,7 @@ func CreateOpenBaoMapping(db *sql.DB, m OpenBaoMapping, appIDs []int64) (OpenBao
 	if err != nil {
 		return OpenBaoMapping{}, fmt.Errorf("begin mapping create: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec(
 		`INSERT INTO openbao_mappings (mount, path, key, target_type, target_name, created_at)
@@ -251,7 +251,7 @@ func ListOpenBaoMappings(db *sql.DB) ([]OpenBaoMapping, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list OpenBao mappings: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	mappings := []OpenBaoMapping{}
 	for rows.Next() {
@@ -284,7 +284,7 @@ func listTargetsForMapping(db *sql.DB, mappingID int64) ([]OpenBaoSyncTarget, er
 	if err != nil {
 		return nil, fmt.Errorf("list sync targets: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	targets := []OpenBaoSyncTarget{}
 	for rows.Next() {

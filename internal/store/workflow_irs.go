@@ -66,7 +66,7 @@ func ListWorkflowIRs(db *sql.DB, appID int64) ([]WorkflowIRRecord, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list workflow IRs: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := []WorkflowIRRecord{}
 	for rows.Next() {

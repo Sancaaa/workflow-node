@@ -36,7 +36,7 @@ func newTestApp(t *testing.T) *testApp {
 		t.Fatal(err)
 	}
 	// Closed before the temp folder is removed: Windows cannot delete an open file.
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 
 	s := NewServer(db, dir)
 	mux := http.NewServeMux()
@@ -740,7 +740,7 @@ func TestNoPasswordOrSecretReachesTheLogOrHistory(t *testing.T) {
 
 	// A failure inside the server is logged: the log must hold the error, not the input.
 	_, bob := a.user("bob", store.RoleViewer)
-	a.db.Close()
+	_ = a.db.Close()
 	want(t, a.do("GET", "/api/me", bob, nil), http.StatusInternalServerError)
 	if logged.Len() == 0 {
 		t.Fatal("the failure was not logged: the test is not looking at the log")

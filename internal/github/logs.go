@@ -143,7 +143,7 @@ func (c *Client) fetchJobLogBytes(account, owner, repo string, jobID int64) ([]b
 	if err != nil {
 		return nil, false, &Error{Message: "GitHub could not be reached for job logs."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	c.noteHeaders(account, resp)
 
 	switch resp.StatusCode {
@@ -164,7 +164,7 @@ func (c *Client) fetchJobLogBytes(account, owner, repo string, jobID int64) ([]b
 		if err != nil {
 			return nil, false, &Error{Message: "GitHub log storage could not be reached."}
 		}
-		defer sresp.Body.Close()
+		defer func() { _ = sresp.Body.Close() }()
 		if sresp.StatusCode != http.StatusOK {
 			return nil, false, &Error{Status: sresp.StatusCode, Message: fmt.Sprintf("GitHub log storage answered HTTP %d.", sresp.StatusCode)}
 		}

@@ -1,6 +1,6 @@
 module workflow-node
 
-go 1.27.4
+go 1.27.5
 
 // Approved dependencies: SQLite + bcrypt/nacl + workflow IR compiler/linter/diff (OD-28, OD-59).
 // `go mod tidy` updates indirect requirements and go.sum.

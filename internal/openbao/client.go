@@ -28,11 +28,11 @@ const (
 )
 
 var (
-	ErrNotConfigured      = errors.New("OpenBao address or credentials are not configured.")
-	ErrInvalidAddress     = errors.New("OpenBao address must use https:// (or http:// on loopback only) with no path query or credentials.")
-	ErrInvalidCred        = errors.New("OpenBao credential cannot be empty, longer than 1000 chars, or contain control characters.")
-	ErrInvalidPath        = errors.New("OpenBao mount and path must be non-empty relative segments without '..'.")
-	ErrSecretKeyMissing   = errors.New("That key was not found in the OpenBao secret.")
+	ErrNotConfigured    = errors.New("OpenBao address or credentials are not configured.")
+	ErrInvalidAddress   = errors.New("OpenBao address must use https:// (or http:// on loopback only) with no path query or credentials.")
+	ErrInvalidCred      = errors.New("OpenBao credential cannot be empty, longer than 1000 chars, or contain control characters.")
+	ErrInvalidPath      = errors.New("OpenBao mount and path must be non-empty relative segments without '..'.")
+	ErrSecretKeyMissing = errors.New("That key was not found in the OpenBao secret.")
 )
 
 type Config struct {
@@ -153,11 +153,11 @@ func (c *Client) writeSecret(name, value string) error {
 	_, werr := tmp.WriteString(value + "\n")
 	cerr := tmp.Close()
 	if werr != nil || cerr != nil {
-		os.Remove(tmpName)
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("write secret file: %w", errors.Join(werr, cerr))
 	}
 	if err := os.Rename(tmpName, filepath.Join(c.SecretsDir, name)); err != nil {
-		os.Remove(tmpName)
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("place secret file: %w", err)
 	}
 	c.ClearCachedToken()
@@ -199,7 +199,7 @@ func (c *Client) ClearCachedToken() {
 }
 
 func (c *Client) loadFileCred(name string) (string, error) {
-	data, err := os.ReadFile(filepath.Join(c.SecretsDir, name))
+	data, err := os.ReadFile(filepath.Join(c.SecretsDir, name)) // #nosec G304 -- name is a fixed internal constant filename
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", &Error{Message: ErrNotConfigured.Error()}
 	}
@@ -281,7 +281,7 @@ func (c *Client) bearerToken(cfg Config) (string, bool, error) {
 	if err != nil {
 		return "", false, &Error{Message: "OpenBao could not be reached during AppRole login."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	raw, err := c.readBounded(resp.Body)
 	defer clear(raw)
@@ -357,7 +357,7 @@ func (c *Client) getJSON(apiPath string) ([]byte, error) {
 			return nil, &Error{Message: "OpenBao could not be reached."}
 		}
 		raw, rerr := c.readBounded(resp.Body)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
 			clear(raw)
@@ -413,8 +413,8 @@ func (c *Client) ReadMetadata(mount, secretPath string) (currentVersion int64, k
 
 	var parsed struct {
 		Data struct {
-			CurrentVersion int64            `json:"current_version"`
-			Versions       map[string]any   `json:"versions"`
+			CurrentVersion int64          `json:"current_version"`
+			Versions       map[string]any `json:"versions"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {

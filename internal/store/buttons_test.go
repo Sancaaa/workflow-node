@@ -256,7 +256,7 @@ func TestTheGatedColumnDefaultsToNoAndRoundTrips(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO buttons (app_id, label, workflow, ref, role, created_at) VALUES (?, 'Old', 'deploy.yml', 'main', 'admin', 1)`, app.ID); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	// Opened by this version: the column is there, 0 for the old button.
 	migrations = all

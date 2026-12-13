@@ -127,7 +127,7 @@ func PendingDispatchesForApp(db *sql.DB, appID int64) ([]Dispatch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list pending dispatches: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []Dispatch
 	for rows.Next() {
@@ -177,7 +177,7 @@ func LastDispatches(db *sql.DB, appID int64) (map[int64]Dispatch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the last dispatches: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	last := map[int64]Dispatch{}
 	for rows.Next() {

@@ -239,7 +239,7 @@ func (s *Server) api(action Action, h handler) http.HandlerFunc {
 			serverError(w, "check the session", err)
 			return
 		}
-		if !can(me, action) && !(action == ActionManageApp && s.hasAnyMaintainerRole(me)) {
+		if !can(me, action) && (action != ActionManageApp || !s.hasAnyMaintainerRole(me)) {
 			s.record(r, me, string(action), "", store.ResultRefused, r.Method+" "+r.URL.Path)
 			writeError(w, http.StatusForbidden, "Your role is not allowed to do that.")
 			return

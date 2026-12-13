@@ -151,7 +151,7 @@ func ReadSummaryZip(data []byte, tool string) (Summary, error) {
 	if err != nil {
 		return Summary{}, refuse("summary.json cannot be opened in the zip")
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	text, err := io.ReadAll(io.LimitReader(rc, maxSummaryJSON+1))
 	if err != nil {

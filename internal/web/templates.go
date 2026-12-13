@@ -202,7 +202,8 @@ func (s *Server) buildBulkPlans(req bulkRequest) ([]bulkTargetPlan, string, erro
 
 	var baseIR *workflow.WorkflowIR
 	var templateFile string
-	if req.Mode == "" || req.Mode == "template" {
+	switch req.Mode {
+	case "", "template":
 		tpl, ok, err := s.findTemplateSpec(req.Slug)
 		if err != nil {
 			return nil, "", err
@@ -224,11 +225,11 @@ func (s *Server) buildBulkPlans(req bulkRequest) ([]bulkTargetPlan, string, erro
 		if ferr != nil {
 			return nil, "", ferr
 		}
-	} else if req.Mode == "bump_pin" {
+	case "bump_pin":
 		if strings.TrimSpace(req.MatchPrefix) == "" || !workflow.SHAPinnedUsesRe.MatchString(strings.TrimSpace(req.NewUses)) {
 			return nil, "", errors.New("bump_pin requires match_prefix and a 40-char SHA-pinned new_uses value.")
 		}
-	} else {
+	default:
 		return nil, "", errors.New("mode must be 'template' or 'bump_pin'.")
 	}
 
@@ -385,12 +386,12 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 	}
 
 	type applyItem struct {
-		AppID       int64   `json:"app_id"`
-		AppName     string  `json:"app_name"`
-		File        string  `json:"file"`
-		OK          bool    `json:"ok"`
-		Message     string  `json:"message"`
-		PullRequest any     `json:"pull_request,omitempty"`
+		AppID       int64  `json:"app_id"`
+		AppName     string `json:"app_name"`
+		File        string `json:"file"`
+		OK          bool   `json:"ok"`
+		Message     string `json:"message"`
+		PullRequest any    `json:"pull_request,omitempty"`
 	}
 	results := make([]applyItem, 0, len(plans))
 	okCount := 0
@@ -424,7 +425,9 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 		stem := strings.TrimSuffix(strings.TrimSuffix(p.file, ".yml"), ".yaml")
 		branch := fmt.Sprintf("workflow-node/bulk-%s-%d", stem, s.now().Unix())
 		title := fmt.Sprintf("chore(workflows): apply %s to .github/workflows/%s", func() string {
-			if req.Mode == "bump_pin" { return "SHA pin update" }
+			if req.Mode == "bump_pin" {
+				return "SHA pin update"
+			}
 			return req.Slug
 		}(), p.file)
 		body := fmt.Sprintf("Bulk workflow update from `workflow-node` (`%s`).\n\n```diff\n%s\n```\n", p.compiled.IRHash, p.diff)
@@ -442,7 +445,9 @@ func (s *Server) bulkApplyTemplates(w http.ResponseWriter, r *http.Request, me s
 	}
 
 	s.record(r, me, "workflow.bulk_pr", req.Slug, func() string {
-		if okCount == len(results) { return store.ResultOK }
+		if okCount == len(results) {
+			return store.ResultOK
+		}
 		return store.ResultFailed
 	}(), fmt.Sprintf("%d/%d PR(s) opened", okCount, len(results)))
 	s.broadcastSSE("update", map[string]any{"type": "workflow_bulk_pr"})

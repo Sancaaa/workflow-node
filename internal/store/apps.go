@@ -76,7 +76,7 @@ func ListApps(db *sql.DB) ([]App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list apps: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	apps := []App{}
 	for rows.Next() {

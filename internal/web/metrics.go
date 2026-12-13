@@ -15,13 +15,13 @@ import (
 // Plain-text Prometheus metrics (FN10, OD-56) using Go standard library only.
 
 type webMetrics struct {
-	sseBroadcasts     atomic.Int64
-	feedEvents        atomic.Int64
-	dispatchWebhook   atomic.Int64
-	dispatchPoll      atomic.Int64
-	dispatchNotFound  atomic.Int64
-	mu                sync.Mutex
-	webhookCounts     map[string]int64 // key: "<event>|<result>"
+	sseBroadcasts    atomic.Int64
+	feedEvents       atomic.Int64
+	dispatchWebhook  atomic.Int64
+	dispatchPoll     atomic.Int64
+	dispatchNotFound atomic.Int64
+	mu               sync.Mutex
+	webhookCounts    map[string]int64 // key: "<event>|<result>"
 }
 
 func newWebMetrics() *webMetrics {

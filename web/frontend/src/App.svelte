@@ -2,13 +2,14 @@
   import {
     AlertTriangle,
     CheckSquare,
-    Command,
     GitBranch,
     History,
     KeyRound,
     Layers,
     LayoutGrid,
     LogOut,
+    Menu,
+    Search,
     Settings,
     Shield,
     User as UserIcon,
@@ -61,6 +62,7 @@
   let selectedAppId = $state<number | null>(null);
   let canvasMode = $state(false);
   let paletteOpen = $state(false);
+  let drawerOpen = $state(false);
   let paletteApps = $state<AppInfo[]>([]);
 
   function parseRoute(): { page: PageId; appId: number | null; canvas: boolean } {
@@ -91,6 +93,7 @@
   }
 
   function navigate(page: PageId, appId: number | null = null, canvas = false) {
+    drawerOpen = false;
     currentPage = page;
     selectedAppId = appId;
     canvasMode = canvas;
@@ -129,13 +132,21 @@
     await api('POST', '/api/logout', {});
     sseStore.disconnect();
     me = null;
+    drawerOpen = false;
+    paletteApps = [];
+    alerts = [];
     loginNotice = '';
+    navigate('apps');
   }
 
   function handleLoggedOut(notice: string) {
     sseStore.disconnect();
     me = null;
+    drawerOpen = false;
+    paletteApps = [];
+    alerts = [];
     loginNotice = notice;
+    navigate('apps');
   }
 
   function updateLinks(links: DashboardLinks) {
@@ -145,11 +156,16 @@
 
   $effect(() => {
     syncRouteFromWindow();
-    const onHash = () => syncRouteFromWindow();
+    const onHash = () => {
+      drawerOpen = false;
+      syncRouteFromWindow();
+    };
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (me) paletteOpen = !paletteOpen;
+      } else if (e.key === 'Escape' && drawerOpen) {
+        drawerOpen = false;
       }
     };
     window.addEventListener('hashchange', onHash);
@@ -163,6 +179,9 @@
   });
 
   const isAdmin = $derived(me?.role === 'admin');
+  const knownSelectedApp = $derived(
+    selectedAppId !== null ? (paletteApps.find((a) => a.id === selectedAppId) ?? null) : null,
+  );
 </script>
 
 {#if !authChecked}
@@ -172,12 +191,50 @@
 {:else if !me}
   <main class="main logged-out-main">
     <div class="content">
-      <LoginPage initialNotice={loginNotice} onloggedin={() => { loginNotice = ''; loadMe(); }} />
+      <LoginPage
+        initialNotice={loginNotice}
+        onloggedin={() => {
+          loginNotice = '';
+          navigate('apps');
+          void loadMe();
+        }}
+      />
     </div>
   </main>
 {:else}
   <div class="app">
-    <aside class="sidebar">
+    <header class="mobile-bar">
+      <div class="mobile-bar-left">
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Toggle navigation"
+          onclick={() => { drawerOpen = !drawerOpen; }}
+        >
+          <Menu size={18} />
+        </button>
+        <img class="nav-logo" src="/workflow-node-mark.svg" alt="" />
+        <span>workflow-node</span>
+      </div>
+      <button
+        class="btn btn-small"
+        type="button"
+        aria-label="Quick Jump"
+        onclick={() => { paletteOpen = true; }}
+      >
+        <Search size={14} /> Jump
+      </button>
+    </header>
+
+    {#if drawerOpen}
+      <div
+        class="sidebar-backdrop"
+        role="presentation"
+        onclick={() => { drawerOpen = false; }}
+      ></div>
+    {/if}
+
+    <aside class={drawerOpen ? 'sidebar open' : 'sidebar'}>
       <div class="org">
         <img class="org-logo" src="/workflow-node-mark.svg" alt="" />
         <div class="org-text">
@@ -188,10 +245,17 @@
         </div>
       </div>
 
-      <nav class="nav" aria-label="Primary navigation">
-        <button class="nav-btn" type="button" onclick={() => { paletteOpen = true; }}>
-          <Command size={16} /> Quick Jump (Ctrl+K)
+      <div class="sidebar-search-wrap">
+        <button class="sidebar-search" type="button" onclick={() => { drawerOpen = false; paletteOpen = true; }}>
+          <span class="sidebar-search-left">
+            <Search size={14} /> Quick Jump
+          </span>
+          <kbd class="kbd-chip">Ctrl+K</kbd>
         </button>
+      </div>
+
+      <nav class="nav" aria-label="Primary navigation">
+        <div class="nav-label">Operate</div>
         <button class={currentPage === 'apps' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('apps')}>
           <LayoutGrid size={16} /> Apps
         </button>
@@ -201,24 +265,28 @@
         <button class={currentPage === 'matrix' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('matrix')}>
           <GitBranch size={16} /> Env Matrix
         </button>
+
+        <div class="nav-label">Govern</div>
         <button class={currentPage === 'security' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('security')}>
           <Shield size={16} /> Security
         </button>
         <button class={currentPage === 'compliance' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('compliance')}>
           <CheckSquare size={16} /> Compliance
         </button>
+        <button class={currentPage === 'history' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('history')}>
+          <History size={16} /> History
+        </button>
+
         {#if isAdmin}
+          <div class="nav-label">Automate</div>
           <button class={currentPage === 'templates' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('templates')}>
             <Layers size={16} /> Templates
           </button>
           <button class={currentPage === 'secrets' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('secrets')}>
             <KeyRound size={16} /> Secrets
           </button>
-        {/if}
-        <button class={currentPage === 'history' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('history')}>
-          <History size={16} /> History
-        </button>
-        {#if isAdmin}
+
+          <div class="nav-label">Admin</div>
           <button class={currentPage === 'users' ? 'nav-btn active' : 'nav-btn'} type="button" onclick={() => navigate('users')}>
             <Users size={16} /> Users
           </button>
@@ -241,13 +309,27 @@
       </nav>
 
       <div class="sidebar-foot">
-        <button class="nav-btn" type="button" onclick={() => navigate('profile')}>
-          <UserIcon size={16} />
-          <span class="user-name">{me.username} ({me.role})</span>
-        </button>
-        <button class="nav-btn" type="button" onclick={logout}>
-          <LogOut size={16} /> Log out
-        </button>
+        <div class="sidebar-foot-row">
+          <button
+            class={currentPage === 'profile' ? 'nav-btn active' : 'nav-btn'}
+            type="button"
+            onclick={() => navigate('profile')}
+            title="Profile & sessions"
+          >
+            <UserIcon size={16} />
+            <span class="user-name">{me.username}</span>
+            <span class="role-pill">{me.role}</span>
+          </button>
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Log out"
+            title="Log out"
+            onclick={logout}
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -255,7 +337,7 @@
       <div class="content">
         {#if alerts.length > 0}
           <div class="banner">
-            {#each alerts as al}
+            {#each alerts as al (al.login)}
               <div class="notice">
                 <span>
                   GitHub token for <strong>{al.login}</strong> {al.expired ? 'expired' : 'expires soon'} ({al.expires}).
@@ -269,12 +351,15 @@
         {#if currentPage === 'apps' && selectedAppId !== null && canvasMode}
           <WorkflowCanvasPage
             appId={selectedAppId}
+            knownApp={knownSelectedApp}
             {isAdmin}
+            userRole={me.role}
             onback={() => navigate('apps', selectedAppId, false)}
           />
         {:else if currentPage === 'apps' && selectedAppId !== null}
           <AppDetailPage
             appId={selectedAppId}
+            knownApp={knownSelectedApp}
             {isAdmin}
             onback={() => navigate('apps')}
             onopencanvas={() => navigate('apps', selectedAppId, true)}
@@ -305,6 +390,12 @@
           <SettingsPage links={me.links || {}} onlinksaved={updateLinks} />
         {:else if currentPage === 'profile'}
           <ProfilePage {me} onloggedout={handleLoggedOut} />
+        {:else}
+          <div class="empty">
+            <h2>Admin access required</h2>
+            <p class="sub">Your account does not have permission to view this section.</p>
+            <button class="btn btn-primary" type="button" onclick={() => navigate('apps')}>Back to Apps</button>
+          </div>
         {/if}
       </div>
     </main>

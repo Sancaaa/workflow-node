@@ -130,7 +130,7 @@ func isFailedRunConclusion(status, conclusion string) bool {
 }
 
 type inboxFailureItem struct {
-	AppID    int64 `json:"app_id"`
+	AppID    int64  `json:"app_id"`
 	AppName  string `json:"app_name"`
 	Owner    string `json:"owner"`
 	Repo     string `json:"repo"`
@@ -493,7 +493,6 @@ func (s *Server) quickRollback(w http.ResponseWriter, r *http.Request, me store.
 		for _, in := range b.Inputs {
 			if in.Ask {
 				values[in.Name] = version
-				versionBound = true
 				break
 			}
 		}

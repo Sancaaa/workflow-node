@@ -82,7 +82,7 @@ func sha256Of(digest string) string {
 		return ""
 	}
 	for _, c := range hex {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
 			return ""
 		}
 	}
@@ -187,7 +187,7 @@ func (c *Client) AssetLocation(account, owner, repo string, id int64) (string, e
 	if err != nil {
 		return "", &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close() // not read: a file body is never read here
+	defer func() { _ = resp.Body.Close() }() // not read: a file body is never read here
 
 	c.noteHeaders(account, resp)
 

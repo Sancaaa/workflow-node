@@ -17,6 +17,7 @@
   let freezeReason = $state('');
   let freezeErr = $state('');
   let freezeBusy = $state(false);
+  let activeTab = $state<'general' | 'github' | 'dashboards' | 'config'>('general');
   let loading = $state(true);
   let errorMsg = $state('');
 
@@ -284,9 +285,48 @@
 <header class="page-head">
   <div>
     <h1>Settings</h1>
-    <p class="desc">Deployment Freeze switch, GitHub accounts (App or PAT), webhook secrets, apps, and dashboard links.</p>
+    <p class="desc">Freeze switch, GitHub credentials, apps, links, and Config-as-Code.</p>
   </div>
 </header>
+
+<div class="sub-tabs" role="tablist" aria-label="Settings sections">
+  <button
+    class={activeTab === 'general' ? 'btn btn-small active' : 'btn btn-small'}
+    type="button"
+    role="tab"
+    aria-selected={activeTab === 'general'}
+    onclick={() => { activeTab = 'general'; }}
+  >
+    General &amp; Freeze
+  </button>
+  <button
+    class={activeTab === 'github' ? 'btn btn-small active' : 'btn btn-small'}
+    type="button"
+    role="tab"
+    aria-selected={activeTab === 'github'}
+    onclick={() => { activeTab = 'github'; }}
+  >
+    GitHub &amp; Apps
+  </button>
+  <button
+    class={activeTab === 'dashboards' ? 'btn btn-small active' : 'btn btn-small'}
+    type="button"
+    role="tab"
+    aria-selected={activeTab === 'dashboards'}
+    onclick={() => { activeTab = 'dashboards'; }}
+  >
+    Dashboards
+  </button>
+  <button
+    class={activeTab === 'config' ? 'btn btn-small active' : 'btn btn-small'}
+    type="button"
+    role="tab"
+    aria-selected={activeTab === 'config'}
+    onclick={() => { activeTab = 'config'; }}
+  >
+    Config-as-Code
+  </button>
+</div>
 
 {#if errorMsg}
   <div class="notice">{errorMsg}</div>
@@ -294,22 +334,22 @@
 
 {#if loading}
   <p class="sub">Loading settings…</p>
-{:else}
+{:else if activeTab === 'general'}
   <section class="freeze-banner">
     <div>
       <div class="freeze-banner-title">
-        <AlertTriangle size={16} /> Global Deployment Freeze ("Big Red Switch")
+        <AlertTriangle size={16} /> Global Deployment Freeze
       </div>
       <div class="sub">
         {#if freeze.enabled}
           ACTIVE since {formatUnix(freeze.set_at)} by {freeze.set_by}: {freeze.reason}
         {:else}
-          Blocks all production-scoped deploys across every app unless overridden by an admin with a written reason.
+          Blocks production deploys across all apps unless an admin provides an override reason.
         {/if}
       </div>
       <div class="inline-form">
         <input
-          class="input input-small"
+          class="input input-small freeze-reason-input"
           type="text"
           placeholder="Freeze reason (e.g. Incident #42 / Friday freeze)"
           bind:value={freezeReason}
@@ -327,12 +367,12 @@
       {#if freezeErr}<div class="form-error">{freezeErr}</div>{/if}
     </div>
   </section>
-
+{:else if activeTab === 'github'}
   <section>
     <div class="section-head">
       <div>
         <h2>GitHub accounts</h2>
-        <div class="sub">Authenticate via GitHub App (.pem) or personal token, plus optional HMAC webhook secret.</div>
+        <div class="sub">GitHub App (.pem) or PAT credentials and optional webhook secret.</div>
       </div>
       <button class="btn btn-primary btn-small" type="button" onclick={() => { modalErr = ''; addAccOpen = true; }}>
         <Plus size={14} /> Add account
@@ -383,7 +423,13 @@
               {#if a.token_set}
                 <button class="btn btn-small" type="button" onclick={() => testAccount(a)}>Test</button>
               {/if}
-              <button class="btn btn-small btn-danger-text" type="button" onclick={() => removeAccount(a.id)}>
+              <button
+                class="btn btn-small btn-danger-text"
+                type="button"
+                aria-label={`Delete account ${a.login}`}
+                title="Delete account"
+                onclick={() => removeAccount(a.id)}
+              >
                 <Trash2 size={12} />
               </button>
             </td>
@@ -397,7 +443,7 @@
     <div class="section-head">
       <div>
         <h2>Apps</h2>
-        <div class="sub">Repositories shown in Overview and guarded by RBAC.</div>
+        <div class="sub">Repositories shown on Apps and guarded by RBAC.</div>
       </div>
       <button class="btn btn-primary btn-small" type="button" onclick={() => { modalErr = ''; addAppOpen = true; }}>
         <Plus size={14} /> Add app
@@ -422,12 +468,12 @@
       </tbody>
     </table>
   </section>
-
+{:else if activeTab === 'dashboards'}
   <section>
     <div class="section-head">
       <div>
         <h2>Other dashboards</h2>
-        <div class="sub">Only https:// addresses. Empty hides the sidebar link.</div>
+        <div class="sub">HTTPS URLs only (empty hides the sidebar link).</div>
       </div>
     </div>
     <form onsubmit={saveLinks}>
@@ -452,12 +498,12 @@
       </div>
     </form>
   </section>
-
+{:else if activeTab === 'config'}
   <section>
     <div class="section-head">
       <div>
         <h2>Config-as-Code (<code>workflow-node.yaml</code>)</h2>
-        <div class="sub">Export or restore apps, buttons, scoped RBAC grants, and OpenBao mappings. Credentials and tokens are never exported.</div>
+        <div class="sub">Export or import apps, buttons, RBAC grants, and OpenBao mappings (no secrets).</div>
       </div>
       <div class="page-actions">
         <button class="btn btn-small" type="button" disabled={configBusy} onclick={loadConfigYAML}>

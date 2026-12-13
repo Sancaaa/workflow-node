@@ -75,7 +75,7 @@ func newArtifactEnv(t *testing.T, zipBytes []byte) *artifactEnv {
 		e.storageAuth = r.Header.Values("Authorization")
 		body := e.zip
 		e.mu.Unlock()
-		w.Write(body)
+		_, _ = w.Write(body)
 	}))
 	t.Cleanup(storage.Close)
 	e.storageURL = storage.URL
@@ -87,7 +87,7 @@ func newArtifactEnv(t *testing.T, zipBytes []byte) *artifactEnv {
 		case "/repos/octo/shop/actions/artifacts":
 			e.listCalls++
 			e.listQuery = r.URL.RawQuery
-			w.Write([]byte(e.listJSON()))
+			_, _ = w.Write([]byte(e.listJSON()))
 		case "/repos/octo/shop/actions/artifacts/" + strconv.FormatInt(e.id, 10) + "/zip":
 			e.zipCalls++
 			e.zipAuth = r.Header.Get("Authorization")

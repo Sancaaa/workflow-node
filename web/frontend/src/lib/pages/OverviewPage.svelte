@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertTriangle, ExternalLink, Play, RefreshCw } from '@lucide/svelte';
+  import { AlertTriangle, ChevronRight, ExternalLink, Play, RefreshCw } from '@lucide/svelte';
   import { api, formatIso, runDotClass, safeGitHubUrl } from '../api';
   import { sseStore } from '../sse.svelte';
   import PressButtonModal from '../components/PressButtonModal.svelte';
@@ -20,6 +20,17 @@
   let errorMsg = $state('');
 
   let pressTarget = $state<{ app: AppCard; btn: ButtonView } | null>(null);
+
+  const sharedError = $derived.by(() => {
+    const errs = cards.map((c) => c.error).filter(Boolean);
+    if (errs.length < 2) return '';
+    const first = errs[0];
+    return errs.every((e) => e === first) ? first : '';
+  });
+
+  const sharedErrorCount = $derived(
+    sharedError ? cards.filter((c) => c.error === sharedError).length : 0,
+  );
 
   async function loadApps() {
     const r = await api<AppsResponse>('GET', '/api/apps');
@@ -53,7 +64,7 @@
 <header class="page-head">
   <div>
     <h1>Apps</h1>
-    <p class="desc">Latest workflow runs on each repository's default branch, live environments, and deploy buttons.</p>
+    <p class="desc">Repositories, live environments, and deploy actions.</p>
   </div>
   <div class="page-actions">
     <span class={sseStore.connected ? 'pill pill-live' : 'pill'}>
@@ -79,6 +90,15 @@
   </div>
 {/if}
 
+{#if sharedError}
+  <div class="notice">
+    <span>GitHub connection error ({sharedErrorCount} apps): {sharedError}</span>
+    {#if isAdmin}
+      <button class="btn btn-small" type="button" onclick={ongotosettings}>Settings</button>
+    {/if}
+  </div>
+{/if}
+
 {#if loading}
   <p class="sub">Loading apps…</p>
 {:else if errorMsg}
@@ -95,8 +115,9 @@
     {#each cards as app (app.id)}
       <article class="card">
         <div class="card-head">
-          <button class="link-button card-title" type="button" onclick={() => onopenapp(app.id)}>
-            {app.name}
+          <button class="link-button card-title-btn" type="button" onclick={() => onopenapp(app.id)}>
+            <span>{app.name}</span>
+            <ChevronRight size={15} />
           </button>
           <span class="card-repo">
             {#if safeGitHubUrl(app.url)}
@@ -120,8 +141,10 @@
           {/each}
         </div>
 
-        {#if app.error}
+        {#if app.error && app.error !== sharedError}
           <div class="notice">{app.error}</div>
+        {:else if app.error}
+          <p class="sub">Runs unavailable (GitHub token error).</p>
         {:else if app.runs.length === 0}
           <p class="sub">No runs on {app.default_branch || 'default branch'} yet.</p>
         {:else}
@@ -167,13 +190,16 @@
                   <span class="tag tag-warn">gated</span>
                 {/if}
                 {#if btn.last}
-                  <span class="press-note sub">
-                    Last by {btn.last.username}: {btn.last.state}
+                  <span class="dispatch-note sub" title={btn.last.error || ''}>
+                    <span class={btn.last.state === 'failed' ? 'tag tag-danger' : 'tag'}>
+                      {btn.last.state}
+                    </span>
+                    <span>{btn.last.username}</span>
                     {#if btn.last.run_url && safeGitHubUrl(btn.last.run_url)}
-                      · <a href={safeGitHubUrl(btn.last.run_url)} target="_blank" rel="noopener noreferrer">run #{btn.last.run_id}</a>
+                      · <a href={safeGitHubUrl(btn.last.run_url)} target="_blank" rel="noopener noreferrer">#{btn.last.run_id}</a>
                     {/if}
                     {#if btn.last.error}
-                      · <span class="danger">{btn.last.error}</span>
+                      · <span class="danger">{btn.last.error.length > 48 ? btn.last.error.slice(0, 48) + '…' : btn.last.error}</span>
                     {/if}
                   </span>
                 {/if}

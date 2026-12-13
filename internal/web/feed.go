@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	maxFeedEvents     = 200
-	defaultFeedLimit  = 100
+	maxFeedEvents    = 200
+	defaultFeedLimit = 100
 )
 
 // FeedEvent is one structured notification event exposed to infra-node via

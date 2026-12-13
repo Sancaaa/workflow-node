@@ -239,10 +239,10 @@ func TestWebhookPullRequestCheckRunValidator(t *testing.T) {
 
 	currentYAML := badWorkflowYAML
 	var checkRuns []struct {
-		Name       string               `json:"name"`
-		HeadSHA    string               `json:"head_sha"`
-		Status     string               `json:"status"`
-		Conclusion string               `json:"conclusion"`
+		Name       string                `json:"name"`
+		HeadSHA    string                `json:"head_sha"`
+		Status     string                `json:"status"`
+		Conclusion string                `json:"conclusion"`
 		Output     github.CheckRunOutput `json:"output"`
 	}
 

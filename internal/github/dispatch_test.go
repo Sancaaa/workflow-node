@@ -65,7 +65,7 @@ func TestDispatchFailuresAreSaidInPlainWords(t *testing.T) {
 		}
 		w.WriteHeader(status)
 		answer, _ := json.Marshal(map[string]string{"message": message})
-		w.Write(answer)
+		_, _ = w.Write(answer)
 	})
 	c, _ := newTestClient(t, f)
 
@@ -111,22 +111,22 @@ func TestDispatchFailuresAreSaidInPlainWords(t *testing.T) {
 }
 
 func TestGetFreshAsksAgainSoonerThanGetDoes(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	c, now := newTestClient(t, f)
 
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	*now = now.Add(time.Second)
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	if len(f.requests) != 1 {
 		t.Errorf("a 1 s old answer with a 2 s freshness was asked for again (%d calls)", len(f.requests))
 	}
 	*now = now.Add(2 * time.Second)
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	if len(f.requests) != 2 {
 		t.Errorf("a 3 s old answer with a 2 s freshness was not asked for again (%d calls)", len(f.requests))
 	}
 	// Get keeps its 10 s: a 3 s old answer is still fresh for it.
-	c.Get("octo", "/repos/octo/shop/actions/runs/7")
+	_, _ = c.Get("octo", "/repos/octo/shop/actions/runs/7")
 	if len(f.requests) != 2 {
 		t.Errorf("Get asked again after 0 s (%d calls)", len(f.requests))
 	}
@@ -137,13 +137,13 @@ func TestDispatchRunsAndGetRunAndWorkflowText(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/deploy.yml/runs"):
-			w.Write([]byte(`{"workflow_runs":[{"id":77,"display_title":"Deploy abc","status":"queued","html_url":"https://github.com/octo/shop/actions/runs/77"}]}`))
+			_, _ = w.Write([]byte(`{"workflow_runs":[{"id":77,"display_title":"Deploy abc","status":"queued","html_url":"https://github.com/octo/shop/actions/runs/77"}]}`))
 		case strings.HasSuffix(r.URL.Path, "/runs/77"):
-			w.Write([]byte(`{"id":77,"status":"completed","conclusion":"success","html_url":"https://evil.example/x"}`))
+			_, _ = w.Write([]byte(`{"id":77,"status":"completed","conclusion":"success","html_url":"https://evil.example/x"}`))
 		case strings.HasSuffix(r.URL.Path, "/contents/.github/workflows/deploy.yml"):
 			// GitHub wraps the base64 in newlines.
 			enc := base64.StdEncoding.EncodeToString([]byte(yaml))
-			w.Write([]byte(`{"encoding":"base64","content":"` + enc[:10] + `\n` + enc[10:] + `\n"}`))
+			_, _ = w.Write([]byte(`{"encoding":"base64","content":"` + enc[:10] + `\n` + enc[10:] + `\n"}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
