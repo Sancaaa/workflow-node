@@ -46,7 +46,7 @@ func service(args []string) error {
 	case "install":
 		flags := flag.NewFlagSet("service install", flag.ExitOnError)
 		listen := flags.String("listen", defaultListen, "address the service listens on, as ip:port")
-		flags.Parse(args[1:])
+		_ = flags.Parse(args[1:])
 		return installService(*listen)
 	case "uninstall":
 		return uninstallService()
@@ -153,7 +153,7 @@ func installService(listen string) error {
 		rollbackHint()
 		return fmt.Errorf("create %s: %w", serviceData, err)
 	}
-	if err := os.Chmod(serviceData, 0o700); err != nil {
+	if err := os.Chmod(serviceData, 0o700); err != nil { // #nosec G302 -- service data directory requires 0700 traverse bit
 		rollbackHint()
 		return fmt.Errorf("set %s to 0700: %w", serviceData, err)
 	}
@@ -190,7 +190,7 @@ func installService(listen string) error {
 	}
 
 	fmt.Printf(">>> Unit %s\n", unitPath)
-	if err := os.WriteFile(unitPath, []byte(unitFile(binaryPath, listen)), 0o644); err != nil {
+	if err := os.WriteFile(unitPath, []byte(unitFile(binaryPath, listen)), 0o644); err != nil { // #nosec G306 -- systemd unit files require 0644
 		rollbackHint()
 		return fmt.Errorf("write %s: %w", unitPath, err)
 	}
@@ -267,7 +267,7 @@ func hasLegacyInstall() bool {
 func waitForServiceStop(name string, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if exec.Command("systemctl", "is-active", "--quiet", name).Run() != nil {
+		if exec.Command("systemctl", "is-active", "--quiet", name).Run() != nil { // #nosec G204 -- constant systemctl status query with fixed service name
 			return
 		}
 		time.Sleep(250 * time.Millisecond)
@@ -400,7 +400,7 @@ func chownAll(root string, uid, gid int) error {
 		if err != nil {
 			return err
 		}
-		return os.Lchown(path, uid, gid)
+		return os.Lchown(path, uid, gid) // #nosec G122 -- installer runs as root over dedicated StateDirectory
 	})
 }
 
@@ -421,7 +421,7 @@ func installBinary(src, dst string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", src, err)
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 
 	tmp := dst + ".new"
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
@@ -429,16 +429,16 @@ func installBinary(src, dst string) error {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		os.Remove(tmp)
+		_ = out.Close()
+		_ = os.Remove(tmp)
 		return fmt.Errorf("copy to %s: %w", tmp, err)
 	}
 	if err := out.Close(); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}
 	if err := os.Rename(tmp, dst); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return fmt.Errorf("put the program at %s: %w", dst, err)
 	}
 	return nil
@@ -447,7 +447,7 @@ func installBinary(src, dst string) error {
 // runCmd runs a program with its arguments given one by one (never through a
 // shell) and shows its output.
 func runCmd(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(name, args...) // #nosec G204 -- internal helper invoked with fixed command names and controlled args
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

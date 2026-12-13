@@ -43,8 +43,8 @@ func TestRunsChoosesTheAddressByWorkflowAndBranch(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"workflow_runs":[]}`)) })
 	c, _ := newTestClient(t, f)
 
-	c.Runs("octo", "octo", "shop", 0, "", 20)
-	c.Runs("octo", "octo", "shop", 77, "main", 20)
+	_, _ = c.Runs("octo", "octo", "shop", 0, "", 20)
+	_, _ = c.Runs("octo", "octo", "shop", 77, "main", 20)
 
 	if got := f.requests[0].URL.String(); got != "/repos/octo/shop/actions/runs?per_page=20" {
 		t.Errorf("all runs: %s", got)
@@ -74,7 +74,7 @@ func TestRepoAndWorkflowsAreReadAndPartsAreEscaped(t *testing.T) {
 	}
 
 	// Even input that slipped past validation cannot add path segments.
-	c.GetRepo("octo", "octo", "a/../b")
+	_, _ = c.GetRepo("octo", "octo", "a/../b")
 	if got := f.requests[len(f.requests)-1].URL.EscapedPath(); got != "/repos/octo/a%2F..%2Fb" {
 		t.Errorf("escaped path = %q", got)
 	}

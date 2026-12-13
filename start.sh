@@ -224,7 +224,7 @@ setup_caddy() {
             cp /etc/caddy/Caddyfile "$backup"
         fi
         caddy_block "$domain" > /etc/caddy/Caddyfile
-    elif grep -q "^$domain[[:space:]]*{" /etc/caddy/Caddyfile; then
+    elif grep -q "^${domain}[[:space:]]*{" /etc/caddy/Caddyfile; then
         say "/etc/caddy/Caddyfile already has a block for $domain; keeping it as is."
     else
         backup="/etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"

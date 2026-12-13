@@ -332,7 +332,7 @@ func ListButtons(db *sql.DB, appID int64) ([]Button, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list buttons: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	buttons := []Button{}
 	for rows.Next() {

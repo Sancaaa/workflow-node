@@ -493,7 +493,6 @@ func (s *Server) quickRollback(w http.ResponseWriter, r *http.Request, me store.
 		for _, in := range b.Inputs {
 			if in.Ask {
 				values[in.Name] = version
-				versionBound = true
 				break
 			}
 		}

@@ -100,9 +100,9 @@ func (f *pipeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case rest == "releases/latest" && f.latestStatus != 0:
 			w.WriteHeader(f.latestStatus)
 		case rest == "releases/latest":
-			fmt.Fprintf(w, `{"tag_name":%q}`, f.latestTag)
+			_, _ = fmt.Fprintf(w, `{"tag_name":%q}`, f.latestTag)
 		case rest == "commits/"+strings.ToLower(f.latestTag):
-			fmt.Fprintf(w, `{"sha":%q}`, f.latestSHA)
+			_, _ = fmt.Fprintf(w, `{"sha":%q}`, f.latestSHA)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -111,7 +111,7 @@ func (f *pipeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case rest == "":
-		w.Write([]byte(`{"full_name":"octo/x","default_branch":"main"}`))
+		_, _ = w.Write([]byte(`{"full_name":"octo/x","default_branch":"main"}`))
 	case rest == "actions/workflows":
 		if status := f.failing[repo]; status != 0 {
 			w.WriteHeader(status)
@@ -128,14 +128,14 @@ func (f *pipeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for i, file := range names {
 			list = append(list, fmt.Sprintf(`{"id":%d,"name":%q,"path":".github/workflows/%s"}`, i+1, file, file))
 		}
-		fmt.Fprintf(w, `{"workflows":[%s]}`, strings.Join(list, ","))
+		_, _ = fmt.Fprintf(w, `{"workflows":[%s]}`, strings.Join(list, ","))
 	case strings.HasPrefix(rest, "contents/.github/workflows/"):
 		text, ok := f.files[repo+" "+strings.TrimPrefix(rest, "contents/.github/workflows/")]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		fmt.Fprintf(w, `{"encoding":"base64","content":%q}`, base64.StdEncoding.EncodeToString([]byte(text)))
+		_, _ = fmt.Fprintf(w, `{"encoding":"base64","content":%q}`, base64.StdEncoding.EncodeToString([]byte(text)))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}

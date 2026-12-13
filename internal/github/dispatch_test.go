@@ -114,14 +114,14 @@ func TestGetFreshAsksAgainSoonerThanGetDoes(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
 	c, now := newTestClient(t, f)
 
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	*now = now.Add(time.Second)
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	if len(f.requests) != 1 {
 		t.Errorf("a 1 s old answer with a 2 s freshness was asked for again (%d calls)", len(f.requests))
 	}
 	*now = now.Add(2 * time.Second)
-	c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
+	_, _ = c.GetFresh("octo", "/repos/octo/shop/actions/runs/7", 2*time.Second)
 	if len(f.requests) != 2 {
 		t.Errorf("a 3 s old answer with a 2 s freshness was not asked for again (%d calls)", len(f.requests))
 	}

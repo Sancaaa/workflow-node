@@ -138,7 +138,7 @@ func SetOpenBaoConfig(db *sql.DB, cfg OpenBaoConfig) error {
 	if err != nil {
 		return fmt.Errorf("begin OpenBao config save: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	for k, v := range entries {
 		if _, err := tx.Exec(
@@ -183,7 +183,7 @@ func CreateOpenBaoMapping(db *sql.DB, m OpenBaoMapping, appIDs []int64) (OpenBao
 	if err != nil {
 		return OpenBaoMapping{}, fmt.Errorf("begin mapping create: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	res, err := tx.Exec(
 		`INSERT INTO openbao_mappings (mount, path, key, target_type, target_name, created_at)

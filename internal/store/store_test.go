@@ -18,7 +18,7 @@ func openTestDB(t *testing.T, path string) *sql.DB {
 		t.Fatal(err)
 	}
 	// Closed before the temp folder is removed: Windows cannot delete an open file.
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 

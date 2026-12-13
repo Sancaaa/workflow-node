@@ -202,7 +202,8 @@ func (s *Server) buildBulkPlans(req bulkRequest) ([]bulkTargetPlan, string, erro
 
 	var baseIR *workflow.WorkflowIR
 	var templateFile string
-	if req.Mode == "" || req.Mode == "template" {
+	switch req.Mode {
+	case "", "template":
 		tpl, ok, err := s.findTemplateSpec(req.Slug)
 		if err != nil {
 			return nil, "", err
@@ -224,11 +225,11 @@ func (s *Server) buildBulkPlans(req bulkRequest) ([]bulkTargetPlan, string, erro
 		if ferr != nil {
 			return nil, "", ferr
 		}
-	} else if req.Mode == "bump_pin" {
+	case "bump_pin":
 		if strings.TrimSpace(req.MatchPrefix) == "" || !workflow.SHAPinnedUsesRe.MatchString(strings.TrimSpace(req.NewUses)) {
 			return nil, "", errors.New("bump_pin requires match_prefix and a 40-char SHA-pinned new_uses value.")
 		}
-	} else {
+	default:
 		return nil, "", errors.New("mode must be 'template' or 'bump_pin'.")
 	}
 

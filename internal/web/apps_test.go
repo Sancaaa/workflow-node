@@ -103,7 +103,9 @@ func (f *fakeGH) lastRequestID() string {
 	var sent struct {
 		Inputs map[string]string `json:"inputs"`
 	}
-	json.Unmarshal([]byte(f.dispatches[len(f.dispatches)-1]), &sent)
+	if err := json.Unmarshal([]byte(f.dispatches[len(f.dispatches)-1]), &sent); err != nil {
+		return ""
+	}
 	return sent.Inputs["request_id"]
 }
 

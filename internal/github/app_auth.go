@@ -35,8 +35,8 @@ const (
 )
 
 var (
-	ErrNoAppKey            = errors.New("No GitHub App private key is set for that account.")
-	ErrInvalidAppKey       = errors.New("That does not look like an RSA private key in PEM format.")
+	ErrNoAppKey             = errors.New("No GitHub App private key is set for that account.")
+	ErrInvalidAppKey        = errors.New("That does not look like an RSA private key in PEM format.")
 	ErrInvalidWebhookSecret = errors.New("That webhook secret must be 8 to 500 characters with no control characters.")
 )
 
@@ -158,7 +158,7 @@ func (c *Client) LoadWebhookSecret(account string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- path built from SecretsDir and validated login
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -185,7 +185,7 @@ func (c *Client) loadAppKey(account string) (*rsa.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- path built from SecretsDir and validated login
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, &Error{Message: ErrNoAppKey.Error()}
 	}
@@ -296,7 +296,7 @@ func (c *Client) installationToken(account string, cfg AppConfig) (string, error
 	if err != nil {
 		return "", &Error{Message: "GitHub could not be reached while exchanging the App installation token."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		if resp.StatusCode == http.StatusUnauthorized {

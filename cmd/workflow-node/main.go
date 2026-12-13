@@ -77,7 +77,7 @@ func serve(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ExitOnError)
 	dataDir := flags.String("data", defaultData, "the folder for the database and the GitHub token files")
 	listen := flags.String("listen", defaultListen, "address to listen on, as ip:port")
-	flags.Parse(args) // ExitOnError: a bad flag prints the usage and stops
+	_ = flags.Parse(args) // ExitOnError: a bad flag prints the usage and stops
 
 	loopback, err := checkListen(*listen)
 	if err != nil {

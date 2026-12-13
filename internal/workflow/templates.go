@@ -13,25 +13,25 @@ import (
 // and least-privilege per-job permissions.
 
 const (
-	CheckoutSHA      = "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
-	SetupGoSHA       = "actions/setup-go@0aaccfd150d50cca658a8764bf76e95a43cb7733"
-	SetupNodeSHA     = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
-	SetupJavaSHA     = "actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b1ff52100"
-	DockerLoginSHA   = "docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772"
-	DockerMetaSHA    = "docker/metadata-action@902fa8ec7d6ecbf8d84d53820b23c9d804628345"
-	DockerBuildSHA   = "docker/build-push-action@14487ce63c7a62a4a324b0b37086c9586a195870"
+	CheckoutSHA         = "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+	SetupGoSHA          = "actions/setup-go@0aaccfd150d50cca658a8764bf76e95a43cb7733"
+	SetupNodeSHA        = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+	SetupJavaSHA        = "actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b1ff52100"
+	DockerLoginSHA      = "docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772"
+	DockerMetaSHA       = "docker/metadata-action@902fa8ec7d6ecbf8d84d53820b23c9d804628345"
+	DockerBuildSHA      = "docker/build-push-action@14487ce63c7a62a4a324b0b37086c9586a195870"
 	DefaultPipelinesSHA = "3f9c2ab0123456789abcdef0123456789abcdef0"
 )
 
 type TemplateSpec struct {
-	Slug              string                `json:"slug"`
-	Name              string                `json:"name"`
-	Description       string                `json:"description"`
-	DefaultFile       string                `json:"default_file"`
-	BuiltIn           bool                  `json:"built_in"`
-	UsesPipelinesSHA  bool                  `json:"uses_pipelines_sha"`
-	Params            []store.TemplateParam `json:"params"`
-	IRJSON            string                `json:"ir_json"`
+	Slug             string                `json:"slug"`
+	Name             string                `json:"name"`
+	Description      string                `json:"description"`
+	DefaultFile      string                `json:"default_file"`
+	BuiltIn          bool                  `json:"built_in"`
+	UsesPipelinesSHA bool                  `json:"uses_pipelines_sha"`
+	Params           []store.TemplateParam `json:"params"`
+	IRJSON           string                `json:"ir_json"`
 }
 
 func marshalTemplateIR(ir WorkflowIR) string {

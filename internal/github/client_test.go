@@ -47,7 +47,7 @@ func newTestClient(t *testing.T, f *fakeGitHub) (*Client, *time.Time) {
 }
 
 func TestGetSendsTheHeadersGitHubNeeds(t *testing.T) {
-	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
+	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	c, _ := newTestClient(t, f)
 
 	if _, err := c.Get("octo", "/repos/octo/shop"); err != nil {
@@ -75,7 +75,7 @@ func TestGetSendsTheHeadersGitHubNeeds(t *testing.T) {
 func TestAnswerYoungerThanTenSecondsComesFromMemory(t *testing.T) {
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"v1"`)
-		w.Write([]byte(`{"n":1}`))
+		_, _ = w.Write([]byte(`{"n":1}`))
 	})
 	c, now := newTestClient(t, f)
 
@@ -93,12 +93,12 @@ func TestAnswerYoungerThanTenSecondsComesFromMemory(t *testing.T) {
 	}
 
 	*now = now.Add(FreshFor - time.Second)
-	c.Get("octo", "/repos/octo/shop")
+	_, _ = c.Get("octo", "/repos/octo/shop")
 	if len(f.requests) != 1 {
 		t.Error("a 9 s old answer was asked for again")
 	}
 	*now = now.Add(2 * time.Second) // 11 s after the first answer
-	c.Get("octo", "/repos/octo/shop")
+	_, _ = c.Get("octo", "/repos/octo/shop")
 	if len(f.requests) != 2 {
 		t.Errorf("an 11 s old answer was not asked for again (%d calls)", len(f.requests))
 	}
@@ -111,11 +111,11 @@ func TestETagGives304ServedFromTheStoredBody(t *testing.T) {
 			return
 		}
 		w.Header().Set("ETag", `"v1"`)
-		w.Write([]byte(`{"n":1}`))
+		_, _ = w.Write([]byte(`{"n":1}`))
 	})
 	c, now := newTestClient(t, f)
 
-	c.Get("octo", "/repos/octo/shop")
+	_, _ = c.Get("octo", "/repos/octo/shop")
 	*now = now.Add(30 * time.Second)
 	body, err := c.Get("octo", "/repos/octo/shop")
 	if err != nil || string(body) != `{"n":1}` {

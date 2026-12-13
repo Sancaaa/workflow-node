@@ -25,7 +25,7 @@ func TestRunCancelRerunAndBoundedFailedLogs(t *testing.T) {
 		if i == 175 {
 			bigLog.WriteString("##[error]unit test TestSmoke failed at assert.go:42\n")
 		} else {
-			bigLog.WriteString(fmt.Sprintf("step output line %d\n", i))
+			fmt.Fprintf(&bigLog, "step output line %d\n", i)
 		}
 	}
 
