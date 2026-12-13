@@ -1,27 +1,29 @@
 #!/bin/sh
-# Copied from infra-node start.sh on 2026-12-03, trimmed for factory-node (the Caddy part follows k3s-manager's start.sh).
+# Copied from infra-node start.sh on 2026-12-03, trimmed for workflow-node (the Caddy part follows orchestra-node's start.sh).
 #
-# Sets up (and updates) factory-node on a Linux machine from a git clone.
+# Sets up (and updates) workflow-node on a Linux machine from a git clone.
 #
-#   sudo sh start.sh                          build, install and (re)start the service
-#   sudo sh start.sh admin [NAME]             create the first administrator (asks for a password)
-#   sudo sh start.sh caddy factory.example.com add its block to Caddy (keeps the other blocks)
-#   sh start.sh status                        is it running?
-#   sh start.sh logs                          follow the server's log
+#   sudo sh start.sh                                     build, install and (re)start the service (migrates factory-node if found)
+#   sudo sh start.sh admin [NAME]                        create the first administrator (asks for a password)
+#   sudo sh start.sh caddy workflow.example.com          add its block to Caddy (keeps the other blocks)
+#   sudo sh start.sh caddy-redirect OLD NEW              rewrite OLD's Caddy block to 301-redirect to https://NEW
+#   sh start.sh status                                   is it running?
+#   sh start.sh logs                                     follow the server's log
 #
 # To update later:  git pull && sudo sh start.sh
 #
 # What it puts where (the data folder is the only thing to keep):
-#   /usr/local/bin/factory-node          the server program (with the web page inside)
-#   /var/lib/factory-node/               the database (and later the GitHub token files)
-#   /etc/systemd/system/factory-node.service
+#   /usr/local/bin/workflow-node          the server program (with the web page inside)
+#   /var/lib/workflow-node/               the database (and later the GitHub token files)
+#   /etc/systemd/system/workflow-node.service
 #
 # It is safe to run again: it rebuilds, replaces the program and restarts. It never
 # touches the database.
 
-BIN=/usr/local/bin/factory-node
-DATA_DIR=/var/lib/factory-node
-SERVICE_USER=factory-node
+BIN=/usr/local/bin/workflow-node
+DATA_DIR=/var/lib/workflow-node
+SERVICE_USER=workflow-node
+SERVICE_NAME=workflow-node
 LISTEN=127.0.0.1:8100
 # Only needed to start building: Go downloads the exact version go.mod asks for.
 GO_BOOTSTRAP=1.23.4
@@ -41,7 +43,14 @@ export HOME
 # was in when they ran it.
 cd "$(dirname "$0")" || die "cannot enter the project folder"
 ROOT=$(pwd)
-[ -f go.mod ] && [ -d cmd/factory-node ] || die "$ROOT is not the factory-node project (no go.mod or cmd/factory-node)"
+[ -f go.mod ] || die "$ROOT is not the workflow-node project (no go.mod)"
+if [ -d cmd/workflow-node ]; then
+    CMD_PKG=./cmd/workflow-node
+elif [ -d cmd/factory-node ]; then
+    CMD_PKG=./cmd/factory-node
+else
+    die "$ROOT is not the workflow-node project (no cmd/workflow-node)"
+fi
 
 # ---------------------------------------------------------------- go
 
@@ -93,26 +102,27 @@ install_all() {
     export CGO_ENABLED
 
     tmp=$(mktemp -d) || die "cannot make a temporary folder"
-    say "Building factory-node..."
-    if ! go build -trimpath -ldflags "-s -w" -o "$tmp/factory-node" ./cmd/factory-node; then
+    say "Building workflow-node..."
+    if ! go build -trimpath -ldflags "-s -w" -o "$tmp/workflow-node" "$CMD_PKG"; then
         rm -rf "$tmp"
         die "the build failed"
     fi
 
-    # service install creates the system user, /var/lib/factory-node (0700),
-    # copies the binary atomically to /usr/local/bin/factory-node, writes the
-    # systemd unit, and restarts the service.
-    if ! "$tmp/factory-node" service install -listen "$LISTEN"; then
+    # service install migrates any legacy factory-node install idempotently,
+    # creates the workflow-node user and /var/lib/workflow-node (0700), copies
+    # the binary atomically to /usr/local/bin/workflow-node, writes the systemd
+    # unit, and restarts the service.
+    if ! "$tmp/workflow-node" service install -listen "$LISTEN"; then
         rm -rf "$tmp"
-        journalctl -u factory-node -n 20 --no-pager
+        journalctl -u "$SERVICE_NAME" -n 20 --no-pager
         die "service install failed (the log is above)"
     fi
     rm -rf "$tmp"
 
     say ""
     say "Next (the first time):"
-    say "  1. sudo sh start.sh admin                     create the first administrator"
-    say "  2. sudo sh start.sh caddy factory.example.com HTTPS, so you can reach it from outside"
+    say "  1. sudo sh start.sh admin                      create the first administrator"
+    say "  2. sudo sh start.sh caddy workflow.example.com HTTPS, so you can reach it from outside"
     say "  3. log in: you set up an authenticator app (TOTP) at the first login"
 }
 
@@ -141,6 +151,14 @@ make_admin() {
 
 # ------------------------------------------------------------- caddy
 
+valid_domain() {
+    case "$1" in
+        *[!A-Za-z0-9.-]*|.*|-*|*..*|*.) return 1 ;;
+        *.*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 install_caddy() {
     command -v caddy >/dev/null 2>&1 && return 0
     command -v apt-get >/dev/null 2>&1 || die "Caddy is not installed, and this is not Debian or Ubuntu: install it from caddyserver.com/docs/install, then run this again"
@@ -164,16 +182,33 @@ $1 {
 EOF
 }
 
+caddy_redirect_block() {
+    cat <<EOF
+$1 {
+	redir https://$2{uri} permanent
+}
+EOF
+}
+
+validate_and_reload_caddy() {
+    backup=$1
+    if ! caddy validate --config /etc/caddy/Caddyfile >/dev/null; then
+        # Do not leave the other tools' sites behind a broken file.
+        if [ -n "$backup" ]; then
+            cp "$backup" /etc/caddy/Caddyfile
+            die "the new /etc/caddy/Caddyfile is not valid, so the old one was put back from $backup"
+        fi
+        die "/etc/caddy/Caddyfile is not valid (check it before reloading Caddy)"
+    fi
+    systemctl enable caddy >/dev/null 2>&1
+    systemctl reload caddy 2>/dev/null || systemctl restart caddy || { journalctl -u caddy -n 20 --no-pager; die "Caddy did not start (the log is above)"; }
+}
+
 setup_caddy() {
     need_root caddy
     domain=${1:-}
-    [ -n "$domain" ] || die "give your domain name: sudo sh start.sh caddy factory.example.com"
-    # A host name only. It goes into a config file, so nothing else may get in.
-    case "$domain" in
-        *[!A-Za-z0-9.-]*|.*|-*|*..*|*.) die "\"$domain\" is not a plain domain name" ;;
-        *.*) ;;
-        *) die "\"$domain\" is not a domain name with a dot in it" ;;
-    esac
+    [ -n "$domain" ] || die "give your domain name: sudo sh start.sh caddy workflow.example.com"
+    valid_domain "$domain" || die "\"$domain\" is not a plain domain name with a dot in it"
 
     install_caddy
     mkdir -p /etc/caddy
@@ -188,8 +223,8 @@ setup_caddy() {
             cp /etc/caddy/Caddyfile "$backup"
         fi
         caddy_block "$domain" > /etc/caddy/Caddyfile
-    elif grep -q "reverse_proxy $LISTEN" /etc/caddy/Caddyfile; then
-        say "/etc/caddy/Caddyfile already has a block for $LISTEN; keeping it as is."
+    elif grep -q "^$domain[[:space:]]*{" /etc/caddy/Caddyfile; then
+        say "/etc/caddy/Caddyfile already has a block for $domain; keeping it as is."
     else
         backup="/etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"
         cp /etc/caddy/Caddyfile "$backup"
@@ -198,20 +233,78 @@ setup_caddy() {
         caddy_block "$domain" >> /etc/caddy/Caddyfile
     fi
 
-    if ! caddy validate --config /etc/caddy/Caddyfile >/dev/null; then
-        # Do not leave the other tools' sites behind a broken file.
-        if [ -n "$backup" ]; then
-            cp "$backup" /etc/caddy/Caddyfile
-            die "the new /etc/caddy/Caddyfile is not valid, so the old one was put back from $backup"
-        fi
-        die "/etc/caddy/Caddyfile is not valid (check it before reloading Caddy)"
-    fi
-    systemctl enable caddy >/dev/null 2>&1
-    systemctl reload caddy 2>/dev/null || systemctl restart caddy || { journalctl -u caddy -n 20 --no-pager; die "Caddy did not start (the log is above)"; }
+    validate_and_reload_caddy "$backup"
     say ""
     say "Caddy is serving https://$domain and getting its certificate."
     say "That needs the domain's DNS record to point at this machine, and ports 80 and 443 open."
     say "If you use ufw:  ufw allow 80,443/tcp"
+}
+
+setup_caddy_redirect() {
+    need_root caddy-redirect
+    old_domain=${1:-}
+    new_domain=${2:-}
+    [ -n "$old_domain" ] && [ -n "$new_domain" ] || die "usage: sudo sh start.sh caddy-redirect OLD_DOMAIN NEW_DOMAIN"
+    valid_domain "$old_domain" || die "\"$old_domain\" is not a plain domain name with a dot in it"
+    valid_domain "$new_domain" || die "\"$new_domain\" is not a plain domain name with a dot in it"
+    [ "$old_domain" != "$new_domain" ] || die "old and new domains must differ"
+    [ -f /etc/caddy/Caddyfile ] || die "/etc/caddy/Caddyfile does not exist yet"
+
+    backup="/etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"
+    cp /etc/caddy/Caddyfile "$backup"
+    tmp=$(mktemp) || die "cannot make a temporary file"
+
+    if ! awk -v old="$old_domain" -v new="$new_domain" '
+        function brace_delta(s,    n, i, ch) {
+            n = 0
+            for (i = 1; i <= length(s); i++) {
+                ch = substr(s, i, 1)
+                if (ch == "{") n++
+                else if (ch == "}") n--
+            }
+            return n
+        }
+        BEGIN { in_block = 0; depth = 0; replaced = 0 }
+        {
+            if (in_block) {
+                depth += brace_delta($0)
+                if (depth <= 0) {
+                    in_block = 0
+                    depth = 0
+                }
+                next
+            }
+            if ($0 ~ "^[[:space:]]*#") {
+                print
+                next
+            }
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            if (index(line, old) == 1) {
+                rest = substr(line, length(old) + 1)
+                if (rest ~ /^[[:space:]]*\{/) {
+                    printf "%s {\n\tredir https://%s{uri} permanent\n}\n", old, new
+                    replaced = 1
+                    depth = brace_delta($0)
+                    if (depth > 0) in_block = 1
+                    next
+                }
+            }
+            print
+        }
+        END {
+            if (!replaced) {
+                printf "\n%s {\n\tredir https://%s{uri} permanent\n}\n", old, new
+            }
+        }
+    ' /etc/caddy/Caddyfile > "$tmp"; then
+        rm -f "$tmp"
+        die "failed to rewrite /etc/caddy/Caddyfile"
+    fi
+
+    mv "$tmp" /etc/caddy/Caddyfile
+    validate_and_reload_caddy "$backup"
+    say "Caddy now redirects https://$old_domain -> https://$new_domain (301 permanent, backup: $backup)."
 }
 
 # ------------------------------------------------------------- the rest
@@ -220,14 +313,15 @@ case "${1:-install}" in
     install|update) install_all ;;
     admin)          shift; make_admin "$@" ;;
     caddy)          shift; setup_caddy "$@" ;;
+    caddy-redirect) shift; setup_caddy_redirect "$@" ;;
     status)
-        systemctl status factory-node --no-pager || true
+        systemctl status "$SERVICE_NAME" --no-pager || true
         say ""
         if command -v curl >/dev/null 2>&1; then
             curl -fsS -o /dev/null -w "http://$LISTEN answers with HTTP %{http_code}\n" "http://$LISTEN/" || say "nothing answers on $LISTEN"
         fi
         ;;
-    logs)           exec journalctl -u factory-node -f ;;
-    -h|--help|help) sed -n '4,20p' "$0" ;;
-    *)              die "unknown command \"$1\" (try: install, admin, caddy, status, logs)" ;;
+    logs)           exec journalctl -u "$SERVICE_NAME" -f ;;
+    -h|--help|help) sed -n '4,22p' "$0" ;;
+    *)              die "unknown command \"$1\" (try: install, admin, caddy, caddy-redirect, status, logs)" ;;
 esac

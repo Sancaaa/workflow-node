@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 const webFakeToken = "github_pat_WEBFAKE0123456789abc"
@@ -218,6 +218,27 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// GitHub wraps the base64 text in newlines.
 		encoded := base64.StdEncoding.EncodeToString([]byte(workflowText))
 		w.Write([]byte(`{"encoding":"base64","content":"` + encoded[:4] + `\n` + encoded[4:] + `\n"}`))
+	case "/repos/octo/shop/releases":
+		if releases == "" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Write([]byte(releases))
+	case "/repos/octo/shop/releases/assets/5":
+		if r.Header.Get("Accept") == "application/octet-stream" {
+			f.mu.Lock()
+			f.downloads = append(f.downloads, assetCall{
+				path: r.URL.Path, accept: r.Header.Get("Accept"), auth: r.Header.Get("Authorization"),
+			})
+			f.mu.Unlock()
+			if location == "" {
+				w.Write([]byte("raw-apk-bytes"))
+				return
+			}
+			http.Redirect(w, r, location, http.StatusFound)
+			return
+		}
+		w.Write([]byte(`{"id":5,"name":"shop-1.0.1.apk","size":4096}`))
 	default: // octo/secret, and anything else: the token cannot see it
 		w.WriteHeader(http.StatusNotFound)
 	}

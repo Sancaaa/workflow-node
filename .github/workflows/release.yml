@@ -13,6 +13,7 @@ concurrency:
 
 env:
   APP_NAME: workflow-node
+  CMD_PKG: ./cmd/workflow-node
 
 jobs:
   build-release:
@@ -71,10 +72,6 @@ jobs:
         run: |
           go test -race ./...
           mkdir -p dist
-          CMD_PKG="./cmd/workflow-node"
-          if [ ! -d "cmd/workflow-node" ] && [ -d "cmd/factory-node" ]; then
-            CMD_PKG="./cmd/factory-node"
-          fi
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
             go build -trimpath \
             -ldflags="-s -w -X main.Version=${VERSION}" \

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 const testPassword = "correct horse battery"
@@ -158,6 +158,7 @@ func routeRequest(pattern string) (method, path string) {
 	}
 	path = strings.ReplaceAll(path, "{id}", "1")
 	path = strings.ReplaceAll(path, "{asset_id}", "1")
+	path = strings.ReplaceAll(path, "{run_id}", "1")
 	path = strings.ReplaceAll(path, "{name}", "x")
 	if path == "/api/" {
 		path = "/api/anything"
@@ -293,7 +294,7 @@ func TestLoginAndLogout(t *testing.T) {
 		Secret     string `json:"secret"`
 		OTPAuthURI string `json:"otpauth_uri"`
 	}
-	if err := json.Unmarshal(step1.Body.Bytes(), &setup); err != nil || !setup.TOTPSetup || setup.Secret == "" || !strings.HasPrefix(setup.OTPAuthURI, "otpauth://totp/factory-node:ada?secret=") {
+	if err := json.Unmarshal(step1.Body.Bytes(), &setup); err != nil || !setup.TOTPSetup || setup.Secret == "" || !strings.HasPrefix(setup.OTPAuthURI, "otpauth://totp/workflow-node:ada?secret=") {
 		t.Fatalf("unexpected totp_setup payload: %s (%v)", step1.Body.String(), err)
 	}
 

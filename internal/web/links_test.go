@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // meLinks reads the links that /api/me hands to the page.

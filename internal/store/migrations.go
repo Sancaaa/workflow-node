@@ -148,6 +148,95 @@ var migrations = []string{
 		key   TEXT PRIMARY KEY,
 		value TEXT NOT NULL
 	)`,
+
+	// 13 (FN10, OD-56): an account can authenticate as a GitHub App (RS256
+	// JWT + short-lived installation token) in addition to a personal access
+	// token, and remembers whether a webhook secret is stored in <data>/secrets/.
+	// Private keys and webhook secrets never enter SQLite.
+	`ALTER TABLE accounts ADD COLUMN auth_type TEXT NOT NULL DEFAULT 'pat';
+	 ALTER TABLE accounts ADD COLUMN app_id INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE accounts ADD COLUMN installation_id INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE accounts ADD COLUMN webhook_secret_set INTEGER NOT NULL DEFAULT 0`,
+
+	// 14 (FN11, OD-57): scoped RBAC per app and environment (all, staging,
+	// production). Existing non-admin users receive explicit "all" grants for
+	// existing apps; users with zero rows (and no strict-scope marker) keep
+	// their global baseline role as an explicit fallback.
+	`CREATE TABLE user_app_roles (
+		id         INTEGER PRIMARY KEY,
+		user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		app_id     INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+		env_scope  TEXT NOT NULL DEFAULT 'all',
+		role       TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		UNIQUE(user_id, app_id, env_scope)
+	);
+	 INSERT OR IGNORE INTO user_app_roles (user_id, app_id, env_scope, role, created_at)
+	 SELECT u.id, a.id, 'all', u.role, u.created_at
+	 FROM users u
+	 CROSS JOIN apps a
+	 WHERE u.role IN ('viewer', 'operator')`,
+
+	// 15 (FN11, OD-57): buttons record an optional environment scope ("",
+	// "staging", "production") for scoped RBAC and Global Deployment Freeze,
+	// initialized with freeze.enabled = false in settings.
+	`ALTER TABLE buttons ADD COLUMN env_scope TEXT NOT NULL DEFAULT '';
+	 INSERT OR IGNORE INTO settings (key, value) VALUES ('freeze.enabled', 'false')`,
+
+	// 16 (FN12, OD-58): OpenBao KV v2 one-way secret and variable bridge
+	// metadata only (mount, path, key, target_type, target_name,
+	// last_synced_version, github_updated_at, pushed_at, synced_by) and
+	// vault.allow_protected. Secret values are never stored in SQLite.
+	`CREATE TABLE openbao_mappings (
+		id          INTEGER PRIMARY KEY,
+		mount       TEXT NOT NULL,
+		path        TEXT NOT NULL,
+		key         TEXT NOT NULL,
+		target_type TEXT NOT NULL,
+		target_name TEXT NOT NULL,
+		created_at  INTEGER NOT NULL,
+		UNIQUE(mount, path, key, target_type, target_name)
+	);
+	 CREATE TABLE openbao_sync_targets (
+		id                  INTEGER PRIMARY KEY,
+		mapping_id          INTEGER NOT NULL REFERENCES openbao_mappings(id) ON DELETE CASCADE,
+		app_id              INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+		last_synced_version INTEGER NOT NULL DEFAULT 0,
+		github_updated_at   TEXT NOT NULL DEFAULT '',
+		pushed_at           INTEGER NOT NULL DEFAULT 0,
+		synced_by           TEXT NOT NULL DEFAULT '',
+		UNIQUE(mapping_id, app_id)
+	);
+	 INSERT OR IGNORE INTO settings (key, value) VALUES ('vault.allow_protected', 'false')`,
+
+	// 17 (FN13, OD-59): Workflow Designer IR snapshots per app and workflow
+	// file. ir_json stores the WorkflowIR including canvas layout coordinates,
+	// while ir_hash stores the sha256 semantic digest for manual-drift checks.
+	`CREATE TABLE workflow_irs (
+		id         INTEGER PRIMARY KEY,
+		app_id     INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+		file       TEXT NOT NULL,
+		ir_json    TEXT NOT NULL,
+		ir_hash    TEXT NOT NULL,
+		updated_at INTEGER NOT NULL,
+		updated_by TEXT NOT NULL DEFAULT '',
+		UNIQUE(app_id, file)
+	)`,
+
+	// 18 (FN14, OD-59): admin-saved reusable workflow IR templates with
+	// declared parameters. Built-in templates live in code (internal/workflow).
+	`CREATE TABLE workflow_templates (
+		id           INTEGER PRIMARY KEY,
+		slug         TEXT NOT NULL UNIQUE,
+		name         TEXT NOT NULL,
+		description  TEXT NOT NULL DEFAULT '',
+		default_file TEXT NOT NULL,
+		params_json  TEXT NOT NULL DEFAULT '[]',
+		ir_json      TEXT NOT NULL,
+		created_at   INTEGER NOT NULL,
+		updated_at   INTEGER NOT NULL,
+		updated_by   TEXT NOT NULL DEFAULT ''
+	)`,
 }
 
 // migrate brings the database up to date. It runs every time the tool opens
@@ -159,7 +248,7 @@ func migrate(db *sql.DB) error {
 	}
 	if applied > len(migrations) {
 		// Going back would run old code against tables it does not know.
-		return fmt.Errorf("the database is at schema version %d, but this factory-node only knows %d: it was made by a newer version", applied, len(migrations))
+		return fmt.Errorf("the database is at schema version %d, but this workflow-node only knows %d: it was made by a newer version", applied, len(migrations))
 	}
 
 	for i := applied; i < len(migrations); i++ {

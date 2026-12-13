@@ -48,11 +48,43 @@ func CheckToken(token string) error {
 	return nil
 }
 
-func (c *Client) tokenPath(account string) (string, error) {
+func (c *Client) secretFilePath(prefix, account, ext string) (string, error) {
 	if !ValidLogin(account) {
 		return "", fmt.Errorf("%q is not a GitHub login", account)
 	}
-	return filepath.Join(c.SecretsDir, "github-"+strings.ToLower(account)+".token"), nil
+	return filepath.Join(c.SecretsDir, prefix+strings.ToLower(account)+ext), nil
+}
+
+func (c *Client) tokenPath(account string) (string, error) {
+	return c.secretFilePath("github-", account, ".token")
+}
+
+// writeSecretFile atomically writes content into SecretsDir/<name> with 0600
+// permissions (0700 folder) so no secret is ever readable by other users or
+// left half-written after a crash.
+func (c *Client) writeSecretFile(targetPath, tmpPrefix string, content []byte, account string, clearCache bool) error {
+	if err := os.MkdirAll(c.SecretsDir, 0o700); err != nil {
+		return fmt.Errorf("create the secrets folder: %w", err)
+	}
+	tmp, err := os.CreateTemp(c.SecretsDir, tmpPrefix)
+	if err != nil {
+		return fmt.Errorf("create the secret file: %w", err)
+	}
+	tmpName := tmp.Name()
+	_, werr := tmp.Write(content)
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("write the secret file: %w", errors.Join(werr, cerr))
+	}
+	if err := os.Rename(tmpName, targetPath); err != nil {
+		os.Remove(tmpName)
+		return fmt.Errorf("put the secret file in place: %w", err)
+	}
+	if clearCache {
+		c.ClearAccount(account)
+	}
+	return nil
 }
 
 // SaveToken writes the token file, replacing an earlier one, and forgets what
@@ -69,29 +101,7 @@ func (c *Client) SaveToken(account, token string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(c.SecretsDir, 0o700); err != nil {
-		return fmt.Errorf("create the secrets folder: %w", err)
-	}
-
-	// CreateTemp makes the file 0600, so there is no moment when it is readable
-	// by others.
-	tmp, err := os.CreateTemp(c.SecretsDir, ".token-*")
-	if err != nil {
-		return fmt.Errorf("create the token file: %w", err)
-	}
-	tmpName := tmp.Name()
-	_, werr := tmp.WriteString(token + "\n")
-	cerr := tmp.Close()
-	if werr != nil || cerr != nil {
-		os.Remove(tmpName)
-		return fmt.Errorf("write the token file: %w", errors.Join(werr, cerr))
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		os.Remove(tmpName)
-		return fmt.Errorf("put the token file in place: %w", err)
-	}
-	c.ClearAccount(account)
-	return nil
+	return c.writeSecretFile(path, ".token-*", []byte(token+"\n"), account, true)
 }
 
 // RemoveToken deletes the token file (none is fine) and forgets the account's

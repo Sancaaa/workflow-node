@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>factory-node</title>
-  <!-- Headnode hexagon mesh overlaid ("timpa") with the factory-node special node (git branch, orange) at bottom-right (52.78, 44). -->
+  <title>workflow-node</title>
+  <!-- Headnode hexagon mesh overlaid ("timpa") with the workflow-node special node (git branch, orange) at bottom-right (52.78, 44). -->
   <style>
     .b-s { stroke: #4b70cc; }
     .b-f { fill: #4b70cc; }

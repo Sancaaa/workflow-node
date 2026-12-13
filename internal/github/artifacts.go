@@ -103,7 +103,7 @@ func (c *Client) artifactZip(account, owner, repo string, id int64) ([]byte, err
 // it lives: it is never put in an error or a log.
 func (c *Client) artifactLocation(account, owner, repo string, id int64) (string, error) {
 	account = strings.ToLower(account)
-	token, err := c.loadToken(account)
+	token, err := c.bearerToken(account)
 	if err != nil {
 		return "", err
 	}
@@ -154,7 +154,7 @@ func (c *Client) fetchStorage(location string) ([]byte, error) {
 	if err != nil {
 		return nil, &Error{Message: "GitHub redirected to an address this tool cannot use, so the summary was not read."}
 	}
-	req.Header.Set("User-Agent", "factory-node")
+	req.Header.Set("User-Agent", "workflow-node")
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

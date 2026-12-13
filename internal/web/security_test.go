@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 func TestSameOrigin(t *testing.T) {
@@ -30,12 +30,12 @@ func TestSameOrigin(t *testing.T) {
 		{"post from another site", "POST", "http://127.0.0.1:8100/api/x", "", false, map[string]string{"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site"}, false},
 		{"post, another site's origin, no fetch metadata", "POST", "http://127.0.0.1:8100/api/x", "", false, map[string]string{"Origin": "http://evil.example"}, false},
 		{"post marked cross-site with our origin", "POST", "http://127.0.0.1:8100/api/x", "", false, map[string]string{"Origin": "http://127.0.0.1:8100", "Sec-Fetch-Site": "cross-site"}, false},
-		{"https direct with https origin", "POST", "https://factory.example.com/api/x", "198.51.100.4:4000", true, map[string]string{"Origin": "https://factory.example.com", "Sec-Fetch-Site": "same-origin"}, true},
-		{"https direct rejects http origin", "POST", "https://factory.example.com/api/x", "198.51.100.4:4000", true, map[string]string{"Origin": "http://factory.example.com", "Sec-Fetch-Site": "same-origin"}, false},
-		{"forwarded https from local proxy accepts https origin", "POST", "http://factory.example.com/api/x", "127.0.0.1:4000", false, map[string]string{"Origin": "https://factory.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, true},
-		{"forwarded https from local proxy rejects http origin", "POST", "http://factory.example.com/api/x", "127.0.0.1:4000", false, map[string]string{"Origin": "http://factory.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, false},
+		{"https direct with https origin", "POST", "https://workflow.example.com/api/x", "198.51.100.4:4000", true, map[string]string{"Origin": "https://workflow.example.com", "Sec-Fetch-Site": "same-origin"}, true},
+		{"https direct rejects http origin", "POST", "https://workflow.example.com/api/x", "198.51.100.4:4000", true, map[string]string{"Origin": "http://workflow.example.com", "Sec-Fetch-Site": "same-origin"}, false},
+		{"forwarded https from local proxy accepts https origin", "POST", "http://workflow.example.com/api/x", "127.0.0.1:4000", false, map[string]string{"Origin": "https://workflow.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, true},
+		{"forwarded https from local proxy rejects http origin", "POST", "http://workflow.example.com/api/x", "127.0.0.1:4000", false, map[string]string{"Origin": "http://workflow.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, false},
 		{"plain http rejects https origin", "POST", "http://127.0.0.1:8100/api/x", "127.0.0.1:4000", false, map[string]string{"Origin": "https://127.0.0.1:8100", "Sec-Fetch-Site": "same-origin"}, false},
-		{"untrusted remote cannot spoof X-Forwarded-Proto", "POST", "http://factory.example.com/api/x", "198.51.100.4:4000", false, map[string]string{"Origin": "https://factory.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, false},
+		{"untrusted remote cannot spoof X-Forwarded-Proto", "POST", "http://workflow.example.com/api/x", "198.51.100.4:4000", false, map[string]string{"Origin": "https://workflow.example.com", "X-Forwarded-Proto": "https", "Sec-Fetch-Site": "same-origin"}, false},
 		{"non-http scheme rejected", "POST", "http://127.0.0.1:8100/api/x", "", false, map[string]string{"Origin": "ftp://127.0.0.1:8100"}, false},
 	}
 	for _, c := range cases {

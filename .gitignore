@@ -1,5 +1,9 @@
 # build output
 /bin/
+coverage.out
+
+# frontend dependencies (dist/ is intentionally committed for single-binary go:embed)
+node_modules/
 
 # runtime data (database, later the GitHub token files)
 /data/

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // Buttons. Making, changing and removing them is for admins
@@ -37,6 +37,7 @@ type buttonRequest struct {
 	Label         string        `json:"label"`
 	Workflow      string        `json:"workflow"`
 	Ref           string        `json:"ref"`
+	EnvScope      string        `json:"env_scope"`
 	Inputs        []store.Input `json:"inputs"`
 	Role          string        `json:"role"`
 	StrongConfirm bool          `json:"strong_confirm"`
@@ -81,6 +82,9 @@ func (s *Server) failButton(w http.ResponseWriter, r *http.Request, me store.Use
 // buttonDetail is the line History keeps about a button's settings.
 func buttonDetail(b store.Button) string {
 	detail := fmt.Sprintf("workflow %s @ %s, for %ss, %d inputs", b.Workflow, b.Ref, b.Role, len(b.Inputs))
+	if env := b.EffectiveEnvScope(); env != "" {
+		detail += ", env " + env
+	}
 	if b.StrongConfirm {
 		detail += ", strong confirm"
 	}
@@ -121,8 +125,8 @@ func (s *Server) workflowWarnings(b store.Button, app store.App) []string {
 func (req buttonRequest) button(appID int64) store.Button {
 	b := store.Button{
 		AppID: appID, Label: req.Label, Workflow: req.Workflow, Ref: req.Ref,
-		Inputs: req.Inputs, Role: req.Role, StrongConfirm: req.StrongConfirm,
-		Gated: req.Gated,
+		EnvScope: req.EnvScope, Inputs: req.Inputs, Role: req.Role,
+		StrongConfirm: req.StrongConfirm, Gated: req.Gated,
 	}
 	if req.Position != nil {
 		b.Position = *req.Position
@@ -133,6 +137,11 @@ func (req buttonRequest) button(appID int64) store.Button {
 func (s *Server) createButton(w http.ResponseWriter, r *http.Request, me store.User) {
 	app, ok := s.loadApp(w, r)
 	if !ok {
+		return
+	}
+	if !s.canApp(me, app.ID, "", ActionManageApp) {
+		s.record(r, me, "button.add", "app "+app.Name, store.ResultRefused, "scoped RBAC")
+		writeError(w, http.StatusForbidden, "Your role does not allow managing buttons on this app.")
 		return
 	}
 	var req buttonRequest
@@ -168,6 +177,11 @@ func (s *Server) createButton(w http.ResponseWriter, r *http.Request, me store.U
 func (s *Server) updateButton(w http.ResponseWriter, r *http.Request, me store.User) {
 	old, app, ok := s.loadButton(w, r)
 	if !ok {
+		return
+	}
+	if !s.canApp(me, app.ID, "", ActionManageApp) {
+		s.record(r, me, "button.change", buttonTarget(app, old.Label), store.ResultRefused, "scoped RBAC")
+		writeError(w, http.StatusForbidden, "Your role does not allow managing buttons on this app.")
 		return
 	}
 	var req buttonRequest
@@ -206,6 +220,11 @@ func (s *Server) updateButton(w http.ResponseWriter, r *http.Request, me store.U
 func (s *Server) deleteButton(w http.ResponseWriter, r *http.Request, me store.User) {
 	b, app, ok := s.loadButton(w, r)
 	if !ok {
+		return
+	}
+	if !s.canApp(me, app.ID, "", ActionManageApp) {
+		s.record(r, me, "button.remove", buttonTarget(app, b.Label), store.ResultRefused, "scoped RBAC")
+		writeError(w, http.StatusForbidden, "Your role does not allow managing buttons on this app.")
 		return
 	}
 	target := buttonTarget(app, b.Label)
@@ -257,33 +276,36 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request, me store.Us
 	if !ok {
 		return
 	}
-	target := buttonTarget(app, b.Label)
-
-	refuse := func(status int, message string) {
-		s.record(r, me, string(ActionPress), target, store.ResultRefused, message)
-		writeError(w, status, message)
-	}
-
-	// The route let in every operator; the button may ask for more.
-	if !canPress(me, b) {
-		refuse(http.StatusForbidden, "That button is for "+b.Role+"s.")
-		return
-	}
 	var req pressRequest
 	if !readJSONMax(w, r, &req, maxButtonBody) {
 		return
 	}
+	s.executeButtonDispatch(w, r, me, app, b, req, string(ActionPress), false)
+}
 
-	// A production button: the app's name must be typed. Checked here, not only
-	// in the dialog.
-	if b.StrongConfirm && strings.TrimSpace(req.Confirm) != app.Name {
-		refuse(http.StatusBadRequest, "Type the app's name to confirm this button.")
-		return
+func (s *Server) executeButtonDispatch(w http.ResponseWriter, r *http.Request, me store.User, app store.App, b store.Button, req pressRequest, historyAction string, forceStrongConfirm bool) bool {
+	target := buttonTarget(app, b.Label)
+
+	refuse := func(status int, message string) {
+		s.record(r, me, historyAction, target, store.ResultRefused, message)
+		writeError(w, status, message)
 	}
 
-	// Fixed inputs come from the button; asked ones from the person, checked
-	// against the admin's pattern. A value the button does not ask for is
-	// refused, so a person cannot add inputs of their own.
+	if !s.canApp(me, app.ID, b.EffectiveEnvScope(), ActionPress) {
+		refuse(http.StatusForbidden, "Your role does not allow pressing this button on "+app.Name+".")
+		return false
+	}
+	if !s.canPressApp(me, app.ID, b) {
+		refuse(http.StatusForbidden, "That button is for "+b.Role+"s.")
+		return false
+	}
+
+	// Production / strong-confirm buttons: the app's name must be typed.
+	if (b.StrongConfirm || forceStrongConfirm) && strings.TrimSpace(req.Confirm) != app.Name {
+		refuse(http.StatusBadRequest, "Type the app's name to confirm this action.")
+		return false
+	}
+
 	asked := map[string]bool{}
 	for _, in := range b.Inputs {
 		if in.Ask {
@@ -293,7 +315,7 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request, me store.Us
 	for name := range req.Values {
 		if !asked[name] {
 			refuse(http.StatusBadRequest, "The request has a value this button does not ask for.")
-			return
+			return false
 		}
 	}
 	inputs := map[string]string{}
@@ -304,22 +326,19 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request, me store.Us
 		}
 		if err := in.Check(req.Values[in.Name]); err != nil {
 			refuse(http.StatusBadRequest, err.Error())
-			return
+			return false
 		}
 		inputs[in.Name] = req.Values[in.Name]
 	}
 
-	// The security gate comes after the checks of what was typed, so a malformed
-	// press is not answered with the gate, and before the double-press check and
-	// the dispatch, so a refused press leaves no trace but History.
 	if !s.gatePress(w, r, me, b, app, req.OverrideReason, refuse) {
-		return
+		return false
 	}
 
 	requestID, err := newRequestID()
 	if err != nil {
 		serverError(w, "press a button", err)
-		return
+		return false
 	}
 	now := s.now().Unix()
 	d, err := store.CreateDispatchUnlessBusy(s.db, store.Dispatch{
@@ -328,12 +347,12 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request, me store.Us
 	}, now-int64(pressBusyFor/time.Second))
 	if errors.Is(err, store.ErrButtonBusy) {
 		refuse(http.StatusConflict, err.Error())
-		return
+		return false
 	}
 	if err != nil {
-		s.record(r, me, string(ActionPress), target, store.ResultFailed, "an internal error")
+		s.record(r, me, historyAction, target, store.ResultFailed, "an internal error")
 		serverError(w, "store the dispatch", err)
-		return
+		return false
 	}
 
 	// The request_id is the tool's, added last so no input can replace it.
@@ -352,16 +371,17 @@ func (s *Server) pressButton(w http.ResponseWriter, r *http.Request, me store.Us
 		if ferr := store.FinishDispatch(s.db, d.ID, store.DispatchFailed, 0, "", message); ferr != nil {
 			slog.Error("record a failed dispatch", "err", ferr)
 		}
-		s.record(r, me, string(ActionPress), target, store.ResultFailed, detail+": "+message)
+		s.record(r, me, historyAction, target, store.ResultFailed, detail+": "+message)
 		if isGitHubError(err) {
 			writeError(w, http.StatusBadGateway, message)
-			return
+			return false
 		}
 		serverError(w, "start the workflow", err)
-		return
+		return false
 	}
 
-	s.record(r, me, string(ActionPress), target, store.ResultOK, detail)
+	s.record(r, me, historyAction, target, store.ResultOK, detail)
 	go s.findRun(app, b.Workflow, target, d, clientIP(r))
 	writeJSON(w, http.StatusAccepted, map[string]any{"dispatch": d})
+	return true
 }

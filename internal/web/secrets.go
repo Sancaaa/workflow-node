@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // Secret inventory (FN6): one row per app with the names of its Actions secrets

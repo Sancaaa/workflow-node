@@ -37,7 +37,7 @@ func TestDispatchPostsTheRefAndInputsAndIsNeverCached(t *testing.T) {
 		"Authorization":        "Bearer " + fakeToken,
 		"Accept":               "application/vnd.github+json",
 		"X-GitHub-Api-Version": "2022-11-28",
-		"User-Agent":           "factory-node",
+		"User-Agent":           "workflow-node",
 		"Content-Type":         "application/json",
 	} {
 		if got := r.Header.Get(header); got != want {

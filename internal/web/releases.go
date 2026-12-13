@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Releases (FN4): reading them is part of the pages (apps.go), and downloading
@@ -57,6 +57,10 @@ func (s *Server) failDownload(w http.ResponseWriter, r *http.Request, me store.U
 func (s *Server) downloadAsset(w http.ResponseWriter, r *http.Request, me store.User) {
 	app, ok := s.loadApp(w, r)
 	if !ok {
+		return
+	}
+	if !s.canApp(me, app.ID, "", ActionView) {
+		s.failDownload(w, r, me, "release file "+app.Name, store.ResultRefused, http.StatusForbidden, "Your role does not allow access to this app.")
 		return
 	}
 	what := "release file " + app.Name

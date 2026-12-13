@@ -1,4 +1,4 @@
-// Copied from infra-node cmd/infra-manager/service.go on 2026-12-03, trimmed for factory-node.
+// Copied from infra-node cmd/infra-manager/service.go on 2026-12-03, trimmed for workflow-node.
 
 package main
 
@@ -16,16 +16,26 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"workflow-node/internal/store"
 )
 
 // What `service install` puts on the machine. The data directory name has to
 // match StateDirectory in the unit, which systemd resolves under /var/lib.
 const (
-	serviceName = "factory-node"
-	serviceUser = "factory-node"
-	unitPath    = "/etc/systemd/system/factory-node.service"
-	binaryPath  = "/usr/local/bin/factory-node"
+	serviceName = "workflow-node"
+	serviceUser = "workflow-node"
+	unitPath    = "/etc/systemd/system/workflow-node.service"
+	binaryPath  = "/usr/local/bin/workflow-node"
 	serviceData = "/var/lib/" + serviceName
+
+	// Legacy names from before FN-R, migrated idempotently on install.
+	legacyServiceName = "factory-node"
+	legacyServiceUser = "factory-node"
+	legacyUnitPath    = "/etc/systemd/system/factory-node.service"
+	legacyBinaryPath  = "/usr/local/bin/factory-node"
+	legacyDataDir     = "/var/lib/factory-node"
+	legacyDBFile      = "factory-node.db"
 )
 
 func service(args []string) error {
@@ -49,9 +59,9 @@ func service(args []string) error {
 // possible. The hardening lines are the ones headnode's unit uses
 // (deploy/headnode.service).
 func unitFile(binary, listen string) string {
-	return fmt.Sprintf(`# factory-node, as a systemd service. Written by "factory-node service install".
+	return fmt.Sprintf(`# workflow-node, as a systemd service. Written by "workflow-node service install".
 [Unit]
-Description=factory-node (web panel for GitHub Actions)
+Description=workflow-node (web panel for GitHub Actions)
 After=network-online.target
 Wants=network-online.target
 
@@ -100,10 +110,38 @@ func installService(listen string) error {
 		fmt.Println("warning: this is not a local address. Plain HTTP exposes passwords and sessions on the network, and Secure session cookies require HTTPS. Use 127.0.0.1 and Caddy.")
 	}
 
+	legacyFound := hasLegacyInstall()
+	legacyStopped := false
+	rollbackHint := func() {
+		if legacyStopped && pathExists(legacyUnitPath) {
+			fmt.Fprintf(os.Stderr, "\nIf needed, start the previous service again with:\n  sudo systemctl enable --now %s\n", legacyServiceName)
+		}
+	}
+
+	// Step 1 (legacy migration): stop and disable the old unit and wait for it to exit.
+	if legacyFound {
+		fmt.Printf(">>> Legacy install detected (%s): stopping and disabling\n", legacyServiceName)
+		_ = runCmd("systemctl", "stop", legacyServiceName)
+		_ = runCmd("systemctl", "disable", legacyServiceName)
+		waitForServiceStop(legacyServiceName, 15*time.Second)
+		legacyStopped = true
+	}
+
+	// Step 2: ensure workflow-node user exists.
 	fmt.Printf(">>> User %s\n", serviceUser)
 	uid, gid, err := ensureUser()
 	if err != nil {
+		rollbackHint()
 		return err
+	}
+
+	// Step 3: move /var/lib/factory-node -> /var/lib/workflow-node (keeping secrets/ and 0700)
+	// and ensure ownership.
+	if moved, err := migrateLegacyDataDir(legacyDataDir, serviceData); err != nil {
+		rollbackHint()
+		return err
+	} else if moved {
+		fmt.Printf(">>> Moved %s -> %s\n", legacyDataDir, serviceData)
 	}
 
 	// The installer, being root, sets the folder up itself. systemd would create
@@ -112,40 +150,62 @@ func installService(listen string) error {
 	// and a database the service user cannot open is a confusing failure.
 	fmt.Printf(">>> Data folder %s (0700, owned by %s)\n", serviceData, serviceUser)
 	if err := os.MkdirAll(serviceData, 0o700); err != nil {
+		rollbackHint()
 		return fmt.Errorf("create %s: %w", serviceData, err)
 	}
 	if err := os.Chmod(serviceData, 0o700); err != nil {
+		rollbackHint()
 		return fmt.Errorf("set %s to 0700: %w", serviceData, err)
 	}
+
+	// Step 4: rename factory-node.db* -> workflow-node.db* while stopped.
+	renamedDBs, err := migrateLegacyDBFiles(serviceData, legacyDBFile, store.DBFile)
+	if err != nil {
+		rollbackHint()
+		return err
+	}
+	for _, f := range renamedDBs {
+		fmt.Printf(">>> Renamed database file %s\n", f)
+	}
+
 	if err := chownAll(serviceData, uid, gid); err != nil {
+		rollbackHint()
 		return fmt.Errorf("give %s to %s: %w", serviceData, serviceUser, err)
 	}
 
+	// Step 5: install binary and unit, start workflow-node, then remove legacy unit/binary.
 	self, err := os.Executable()
 	if err != nil {
+		rollbackHint()
 		return fmt.Errorf("find this program: %w", err)
 	}
 	if self, err = filepath.EvalSymlinks(self); err != nil {
+		rollbackHint()
 		return fmt.Errorf("resolve the path of this program: %w", err)
 	}
 	fmt.Printf(">>> Program %s\n", binaryPath)
 	if err := installBinary(self, binaryPath); err != nil {
+		rollbackHint()
 		return err
 	}
 
 	fmt.Printf(">>> Unit %s\n", unitPath)
 	if err := os.WriteFile(unitPath, []byte(unitFile(binaryPath, listen)), 0o644); err != nil {
+		rollbackHint()
 		return fmt.Errorf("write %s: %w", unitPath, err)
 	}
 	if err := runCmd("systemctl", "daemon-reload"); err != nil {
+		rollbackHint()
 		return err
 	}
 	if err := runCmd("systemctl", "enable", serviceName); err != nil {
+		rollbackHint()
 		return err
 	}
 	// restart, not "enable --now": that does nothing to a service that already
 	// runs, so an upgrade would keep running the old program.
 	if err := runCmd("systemctl", "restart", serviceName); err != nil {
+		rollbackHint()
 		return err
 	}
 
@@ -153,16 +213,129 @@ func installService(listen string) error {
 	// dies on its first lines (the port is taken, say) would look like success.
 	time.Sleep(2 * time.Second)
 	if err := exec.Command("systemctl", "is-active", "--quiet", serviceName).Run(); err != nil {
+		rollbackHint()
 		return fmt.Errorf("the service did not stay up: see why with  journalctl -u %s -n 30", serviceName)
 	}
 
+	// Remove legacy unit and binary now that workflow-node is active.
+	if pathExists(legacyUnitPath) {
+		if err := os.Remove(legacyUnitPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", legacyUnitPath, err)
+		}
+		fmt.Printf(">>> Removed old unit %s\n", legacyUnitPath)
+		_ = runCmd("systemctl", "daemon-reload")
+		_ = exec.Command("systemctl", "reset-failed", legacyServiceName).Run()
+	}
+	if pathExists(legacyBinaryPath) {
+		if err := os.Remove(legacyBinaryPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", legacyBinaryPath, err)
+		}
+		fmt.Printf(">>> Removed old binary %s\n", legacyBinaryPath)
+	}
+
 	fmt.Println()
-	fmt.Println("factory-node is running as a service.")
+	fmt.Println("workflow-node is running as a service.")
 	fmt.Printf("  listens on : %s (this machine only)\n", listen)
 	fmt.Printf("  status     : systemctl status %s\n", serviceName)
 	fmt.Printf("  log        : journalctl -u %s -f\n", serviceName)
 	fmt.Println("  next       : put Caddy in front for HTTPS (docs/deploy.md)")
+	if legacyFound || legacyUserExists() {
+		fmt.Println()
+		fmt.Printf("Legacy user %q was left in place. Remove it after verifying:\n", legacyServiceUser)
+		fmt.Printf("  sudo userdel %s\n", legacyServiceUser)
+	}
 	return nil
+}
+
+func pathExists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
+func legacyUserExists() bool {
+	_, err := user.Lookup(legacyServiceUser)
+	return err == nil
+}
+
+func hasLegacyInstall() bool {
+	if pathExists(legacyUnitPath) || pathExists(legacyDataDir) || pathExists(legacyBinaryPath) {
+		return true
+	}
+	return exec.Command("systemctl", "is-active", "--quiet", legacyServiceName).Run() == nil
+}
+
+func waitForServiceStop(name string, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if exec.Command("systemctl", "is-active", "--quiet", name).Run() != nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// migrateLegacyDataDir moves oldDir to newDir when oldDir exists. If newDir
+// exists and is empty, it is replaced; if non-empty, migration refuses rather
+// than overwriting data. Running again after migration is a no-op.
+func migrateLegacyDataDir(oldDir, newDir string) (bool, error) {
+	if _, err := os.Lstat(oldDir); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("inspect %s: %w", oldDir, err)
+	}
+
+	if entries, err := os.ReadDir(newDir); err == nil {
+		if len(entries) > 0 {
+			return false, fmt.Errorf("cannot move %s to %s: target already exists and is not empty", oldDir, newDir)
+		}
+		if err := os.Remove(newDir); err != nil {
+			return false, fmt.Errorf("remove empty %s before move: %w", newDir, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("inspect %s: %w", newDir, err)
+	}
+
+	if err := os.Rename(oldDir, newDir); err != nil {
+		return false, fmt.Errorf("move %s to %s: %w", oldDir, newDir, err)
+	}
+	if err := os.Chmod(newDir, 0o700); err != nil {
+		return true, fmt.Errorf("set %s to 0700: %w", newDir, err)
+	}
+	return true, nil
+}
+
+// migrateLegacyDBFiles renames oldDB (+ -wal, -shm) inside dataDir to newDB*
+// together. Running when oldDB is absent is a no-op (idempotent).
+func migrateLegacyDBFiles(dataDir, oldDB, newDB string) ([]string, error) {
+	oldMain := filepath.Join(dataDir, oldDB)
+	if _, err := os.Lstat(oldMain); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("inspect %s: %w", oldMain, err)
+	}
+
+	newMain := filepath.Join(dataDir, newDB)
+	if _, err := os.Lstat(newMain); err == nil {
+		return nil, fmt.Errorf("cannot rename %s to %s: target already exists", oldMain, newMain)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("inspect %s: %w", newMain, err)
+	}
+
+	var renamed []string
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		src := filepath.Join(dataDir, oldDB+suffix)
+		dst := filepath.Join(dataDir, newDB+suffix)
+		if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return renamed, fmt.Errorf("inspect %s: %w", src, err)
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return renamed, fmt.Errorf("rename %s to %s: %w", src, dst, err)
+		}
+		renamed = append(renamed, oldDB+suffix+" -> "+newDB+suffix)
+	}
+	return renamed, nil
 }
 
 func uninstallService() error {

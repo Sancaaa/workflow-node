@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"factory-node/internal/store"
-	"factory-node/internal/web"
-	webassets "factory-node/web"
+	"workflow-node/internal/store"
+	"workflow-node/internal/web"
+	webassets "workflow-node/web"
 )
 
 // Version is shown in the sidebar, under the tool's name (OD-33). It is set
@@ -28,19 +28,19 @@ var Version = "0.1.0"
 const (
 	// Where the tool keeps everything, and where it listens. They are the values
 	// the systemd unit uses, so `serve` with no flags is the installed one.
-	defaultData   = "/var/lib/factory-node"
+	defaultData   = "/var/lib/workflow-node"
 	defaultListen = "127.0.0.1:8100"
 )
 
-const usage = `factory-node: run and watch GitHub Actions for your apps from a web page.
+const usage = `workflow-node: run and watch GitHub Actions for your apps from a web page.
 
 Usage:
-  factory-node serve [-data DIR] [-listen ADDR]   run the tool
-  factory-node service install [-listen ADDR]     install and start the systemd service (Linux, root)
-  factory-node service uninstall                  stop and remove the service
-  factory-node user create --admin [-data DIR] NAME   create the first admin (asks for the password)
-  factory-node user totp-reset [-data DIR] NAME       reset a user's authenticator and end their sessions
-  factory-node version
+  workflow-node serve [-data DIR] [-listen ADDR]   run the tool
+  workflow-node service install [-listen ADDR]     install and start the systemd service (Linux, root)
+  workflow-node service uninstall                  stop and remove the service
+  workflow-node user create --admin [-data DIR] NAME   create the first admin (asks for the password)
+  workflow-node user totp-reset [-data DIR] NAME       reset a user's authenticator and end their sessions
+  workflow-node version
 
 Defaults: -data ` + defaultData + `  -listen ` + defaultListen + `
 `
@@ -68,7 +68,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "factory-node: %v\n", err)
+		fmt.Fprintf(os.Stderr, "workflow-node: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -114,7 +114,7 @@ func serve(args []string) error {
 	app.Routes(mux)
 
 	if n, err := store.CountUsers(db); err == nil && n == 0 {
-		slog.Warn("there are no users yet, so nobody can log in. Create the first admin with: sudo sh start.sh admin  (or: factory-node user create --admin NAME)")
+		slog.Warn("there are no users yet, so nobody can log in. Create the first admin with: sudo sh start.sh admin  (or: workflow-node user create --admin NAME)")
 	}
 
 	// Listen before saying so, so "address already in use" is the error, not a
@@ -124,11 +124,11 @@ func serve(args []string) error {
 		return err
 	}
 	srv := &http.Server{
-		Handler:           web.Secure(mux),
+		Handler:           app.Handler(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	slog.Info("factory-node started", "version", Version, "listen", *listen, "data", *dataDir)
+	slog.Info("workflow-node started", "version", Version, "listen", *listen, "data", *dataDir)
 	if !loopback {
 		slog.Warn("listening on an address other than this machine's own: the connection is not encrypted, so passwords and sessions would cross the network in clear text, " +
 			"and the session cookie is marked Secure, so a browser will not keep it over plain HTTP. " +

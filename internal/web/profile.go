@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // A person's own account: ActionSelf, so every role may use it.

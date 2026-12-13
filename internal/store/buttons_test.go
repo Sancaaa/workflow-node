@@ -231,13 +231,20 @@ func TestLeftoverDispatchesAreExpired(t *testing.T) {
 // and the flag is stored and changed like the other columns.
 func TestTheGatedColumnDefaultsToNoAndRoundTrips(t *testing.T) {
 	all := migrations
-	if !strings.Contains(all[len(all)-1], "gated") {
-		t.Fatalf("the last migration is not the gated column: %s", all[len(all)-1])
+	gatedIdx := -1
+	for i, m := range all {
+		if strings.Contains(m, "gated") {
+			gatedIdx = i
+			break
+		}
+	}
+	if gatedIdx < 0 {
+		t.Fatalf("no migration adds the gated column")
 	}
 	path := filepath.Join(t.TempDir(), DBFile)
 
 	// The schema as it was before FN9, with a button in it.
-	withMigrations(t, all[:len(all)-1])
+	withMigrations(t, all[:gatedIdx])
 	db, err := OpenDB(path)
 	if err != nil {
 		t.Fatal(err)

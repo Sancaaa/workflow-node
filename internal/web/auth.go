@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // dummyHash is a valid bcrypt hash of a password nobody has, made on first use.

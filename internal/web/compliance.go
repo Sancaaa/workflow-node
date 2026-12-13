@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Compliance (FN9): which workflows of the shared pipelines repository (OD-29)
@@ -194,10 +194,16 @@ func (s *Server) complianceOf(app store.App, latest latestPipelines) complianceR
 // row error, not the page's; an error reading the latest release is a message
 // at the top, and the calls then show as pinned or not pinned only.
 func (s *Server) compliance(w http.ResponseWriter, r *http.Request, me store.User) {
-	apps, err := store.ListApps(s.db)
+	allApps, err := store.ListApps(s.db)
 	if err != nil {
 		serverError(w, "list apps", err)
 		return
+	}
+	apps := make([]store.App, 0, len(allApps))
+	for _, app := range allApps {
+		if s.canApp(me, app.ID, "", ActionView) {
+			apps = append(apps, app)
+		}
 	}
 
 	// The latest release is the same for everybody, but it is read with an app's

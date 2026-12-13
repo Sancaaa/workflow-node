@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // history lists History, newest first, a page at a time: ?before=<id of the

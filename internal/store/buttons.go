@@ -57,12 +57,19 @@ type Input struct {
 	Pattern string `json:"pattern,omitempty"` // asked: the whole value must match it
 }
 
+// Button environment scopes (FN11, OD-57).
+const (
+	EnvStaging    = "staging"
+	EnvProduction = "production"
+)
+
 type Button struct {
 	ID            int64   `json:"id"`
 	AppID         int64   `json:"app_id"`
 	Label         string  `json:"label"`
 	Workflow      string  `json:"workflow"` // the file name, such as deploy.yml
 	Ref           string  `json:"ref"`
+	EnvScope      string  `json:"env_scope"` // "", "staging", or "production"
 	Inputs        []Input `json:"inputs"`
 	Role          string  `json:"role"` // who may press it: operator or admin
 	StrongConfirm bool    `json:"strong_confirm"`
@@ -71,7 +78,31 @@ type Button struct {
 	CreatedAt     int64   `json:"created_at"`
 }
 
-const buttonColumns = `id, app_id, label, workflow, ref, inputs, role, strong_confirm, gated, position, created_at`
+const buttonColumns = `id, app_id, label, workflow, ref, env_scope, inputs, role, strong_confirm, gated, position, created_at`
+
+// EffectiveEnvScope returns the explicit EnvScope when set, or infers
+// "staging"/"production" from a fixed "environment" input (for buttons created
+// before FN11).
+func (b Button) EffectiveEnvScope() string {
+	switch strings.ToLower(strings.TrimSpace(b.EnvScope)) {
+	case EnvStaging:
+		return EnvStaging
+	case EnvProduction:
+		return EnvProduction
+	}
+	for _, in := range b.Inputs {
+		if in.Ask || !strings.EqualFold(in.Name, "environment") {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(in.Value)) {
+		case EnvStaging:
+			return EnvStaging
+		case EnvProduction:
+			return EnvProduction
+		}
+	}
+	return ""
+}
 
 var (
 	inputNameRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}$`)
@@ -202,6 +233,10 @@ func (b *Button) Clean() error {
 	if b.Ref, err = CleanRef(b.Ref); err != nil {
 		return err
 	}
+	b.EnvScope = strings.ToLower(strings.TrimSpace(b.EnvScope))
+	if b.EnvScope != "" && b.EnvScope != EnvStaging && b.EnvScope != EnvProduction {
+		return invalid("The environment scope must be empty, staging or production.")
+	}
 	if b.Inputs, err = cleanInputs(b.Inputs); err != nil {
 		return err
 	}
@@ -253,8 +288,8 @@ func CreateButton(db *sql.DB, b Button) (Button, error) {
 	}
 	b.CreatedAt = time.Now().Unix()
 	res, err := db.Exec(
-		`INSERT INTO buttons (app_id, label, workflow, ref, inputs, role, strong_confirm, gated, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b.AppID, b.Label, b.Workflow, b.Ref, inputs, b.Role, boolInt(b.StrongConfirm), boolInt(b.Gated), b.Position, b.CreatedAt)
+		`INSERT INTO buttons (app_id, label, workflow, ref, env_scope, inputs, role, strong_confirm, gated, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.AppID, b.Label, b.Workflow, b.Ref, b.EnvScope, inputs, b.Role, boolInt(b.StrongConfirm), boolInt(b.Gated), b.Position, b.CreatedAt)
 	if err != nil {
 		return Button{}, fmt.Errorf("store the button: %w", err)
 	}
@@ -268,7 +303,7 @@ func scanButton(row interface{ Scan(...any) error }) (Button, error) {
 	var b Button
 	var inputs string
 	var strong, gated int
-	if err := row.Scan(&b.ID, &b.AppID, &b.Label, &b.Workflow, &b.Ref, &inputs, &b.Role, &strong, &gated, &b.Position, &b.CreatedAt); err != nil {
+	if err := row.Scan(&b.ID, &b.AppID, &b.Label, &b.Workflow, &b.Ref, &b.EnvScope, &inputs, &b.Role, &strong, &gated, &b.Position, &b.CreatedAt); err != nil {
 		return Button{}, err
 	}
 	b.StrongConfirm = strong == 1
@@ -320,8 +355,8 @@ func UpdateButton(db *sql.DB, b Button) error {
 		return err
 	}
 	res, err := db.Exec(
-		`UPDATE buttons SET label = ?, workflow = ?, ref = ?, inputs = ?, role = ?, strong_confirm = ?, gated = ?, position = ? WHERE id = ?`,
-		b.Label, b.Workflow, b.Ref, inputs, b.Role, boolInt(b.StrongConfirm), boolInt(b.Gated), b.Position, b.ID)
+		`UPDATE buttons SET label = ?, workflow = ?, ref = ?, env_scope = ?, inputs = ?, role = ?, strong_confirm = ?, gated = ?, position = ? WHERE id = ?`,
+		b.Label, b.Workflow, b.Ref, b.EnvScope, inputs, b.Role, boolInt(b.StrongConfirm), boolInt(b.Gated), b.Position, b.ID)
 	if err != nil {
 		return fmt.Errorf("change the button: %w", err)
 	}

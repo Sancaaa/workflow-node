@@ -1,6 +1,6 @@
 'use strict';
 
-// Copied from infra-node web/static/app.js on 2026-12-03, trimmed for factory-node.
+// Copied from infra-node web/static/app.js on 2026-12-03, trimmed for workflow-node.
 //
 // The whole UI in one file, read top to bottom:
 //   1. helpers   h(), icons, the row menu, dialogs, api()
@@ -1036,9 +1036,9 @@ async function appPage(container, idText) {
           a.sha256 ? h('span', { class: 'run-meta digest' }, 'SHA-256 ' + a.sha256) : null)))));
   }
 
-  // "Where it runs" and the "Commit trail" (FN8), from the server's own route.
-  // Everything in it is text, and a link only if it is on github.com (ghLink).
-  // There is nothing in these sections to keep open, so they are redrawn each time.
+  // "Where it runs" (FN8), from the server's own route. Everything in it is
+  // text, and a link only if it is on github.com (ghLink). There is nothing in
+  // this section to keep open, so it is redrawn each time.
   function drawVersions(v) {
     const where = sectionHead('Where it runs',
       'The last successful deploy of each environment, read from the last 100 runs of the repository. An environment with no successful deploy among them does not show.');
@@ -1059,15 +1059,7 @@ async function appPage(container, idText) {
         e.behind > 0 ? h('span', { class: 'tag' }, e.behind + ' behind') : null,
         e.short ? ghLink(e.commit_url, e.short, 'sha') : null,
         ghLink(e.run_url, ago(e.ran_at), 'run-meta'))),
-      d.unknown_deploys > 0 ? h('div', { class: 'run-meta' }, unknown) : null,
-      sectionHead('Commit trail', 'The last 10 commits of the default branch that have runs, with the runs of each one in pipeline order.'),
-      d.trail.length === 0 ? emptyText('No runs of the default branch yet.') : null,
-      d.trail.map((row) => h('div', { class: 'run-line' },
-        ghLink(row.url, row.short, 'sha'),
-        row.steps.map((s, i) => [
-          i > 0 ? h('span', { class: 'run-meta' }, ' → ') : null,
-          ghLink(s.run_url, s.label + ' ' + jobMark(s), 'step' + (jobMark(s) === '✗' ? ' step-failed' : '')),
-        ]))));
+      d.unknown_deploys > 0 ? h('div', { class: 'run-meta' }, unknown) : null);
   }
 
   function address() {
@@ -1325,7 +1317,10 @@ const ACTION_TEXT = {
   'github.account.add': 'Add GitHub account',
   'github.account.remove': 'Remove GitHub account',
   'github.token.set': 'Set GitHub token',
+  'github.app.set': 'Configure GitHub App',
+  'github.webhook.set': 'Set webhook secret',
   'github.token.test': 'Test GitHub token',
+  'webhook.refused': 'Rejected GitHub webhook',
   'app.add': 'Add app',
   'app.change': 'Change app',
   'app.remove': 'Remove app',
@@ -1631,6 +1626,18 @@ function rateText(s) {
   return s.rate_remaining + ' of ' + s.rate_limit + ' left';
 }
 
+function authText(a) {
+  if (a.auth_type === 'github_app') {
+    const base = 'GitHub App #' + a.app_id + ' (inst. ' + a.installation_id + ')';
+    return a.token_set ? base + ' · Key ' + when(a.token_set_at) : base + ' · No key';
+  }
+  return a.token_set ? 'PAT · Set ' + when(a.token_set_at) : h('span', { class: 'st-refused' }, 'Not set');
+}
+
+function webhookText(a) {
+  return a.webhook_secret_set ? 'Set' : 'Not set';
+}
+
 async function settingsPage(container) {
   const r = await api('GET', '/api/settings/github');
   if (!r.ok) {
@@ -1641,13 +1648,16 @@ async function settingsPage(container) {
 
   const accountRows = accounts.map((a) => h('tr', {},
     h('td', { class: 'name' }, a.login),
-    h('td', {}, a.token_set ? 'Set ' + when(a.token_set_at) : h('span', { class: 'st-refused' }, 'Not set')),
+    h('td', {}, authText(a)),
     h('td', {}, expiryText(a)),
+    h('td', { class: 'sub' }, webhookText(a)),
     h('td', { class: 'sub' }, a.stats.requests + ' made, ' + a.stats.not_modified + ' not modified (304), ' + a.stats.from_memory + ' from memory'),
     h('td', { class: 'sub' }, rateText(a.stats)),
     h('td', { class: 'col-act' }, rowMenu([
-      { label: a.token_set ? 'Replace token…' : 'Set token…', run: () => tokenDialog(a) },
-      a.token_set ? { label: 'Test token', run: () => testTokenDialog(a) } : null,
+      { label: a.auth_type === 'pat' && a.token_set ? 'Replace PAT…' : 'Set PAT…', run: () => tokenDialog(a) },
+      { label: a.auth_type === 'github_app' ? 'Update GitHub App…' : 'Configure GitHub App…', run: () => appAuthDialog(a) },
+      { label: a.webhook_secret_set ? 'Replace webhook secret…' : 'Set webhook secret…', run: () => webhookSecretDialog(a) },
+      a.token_set ? { label: 'Test credentials', run: () => testTokenDialog(a) } : null,
       { label: 'Remove…', danger: true, run: () => removeAccountDialog(a) },
     ]))));
 
@@ -1662,12 +1672,12 @@ async function settingsPage(container) {
 
   container.replaceChildren(
     pageHead('Settings', 'The GitHub accounts this tool reads as, and the apps it shows.'),
-    sectionHead('GitHub accounts', 'One account for each owner of a repository, with its own token. Tokens are written to a file on the server and are never shown again.',
+    sectionHead('GitHub accounts', 'Each account uses either a GitHub App (.pem key) or a personal token, plus an optional webhook secret. Credentials live in 0600 files on the server and are never shown again.',
       button('Add account', 'btn btn-primary', addAccountDialog)),
     accounts.length === 0
       ? emptyText('No GitHub account yet.')
       : h('table', {},
-        h('thead', {}, h('tr', {}, th('Account'), th('Token'), th('Expires'), th('Calls to GitHub'), th('Rate limit'), th('', 'col-act'))),
+        h('thead', {}, h('tr', {}, th('Account'), th('Credentials'), th('Expires'), th('Webhook'), th('Calls to GitHub'), th('Rate limit'), th('', 'col-act'))),
         h('tbody', {}, accountRows)),
     h('p', { class: 'sub' }, 'The expiry is known after a call with a token that expires. The calls are counted since the server started.'),
     sectionHead('Apps', 'An app is one repository. Lower positions come first.',
@@ -1736,15 +1746,69 @@ function addAccountDialog() {
 function tokenDialog(a) {
   const token = input({ type: 'password', autocomplete: 'off', spellcheck: 'false', required: '' });
   openDialog({
-    title: (a.token_set ? 'Replace' : 'Set') + ' the token of ' + a.login,
+    title: (a.auth_type === 'pat' && a.token_set ? 'Replace' : 'Set') + ' the PAT of ' + a.login,
     submitLabel: 'Save token',
     body: [
       h('p', {}, 'Use a fine-grained personal access token whose resource owner is ' + a.login + ', limited to the repositories you add here, with Repository permissions: Actions (read and write), Contents (read) and Metadata (read).'),
-      field('Token', token, 'It is saved on the server and cannot be read back. Use Test token afterwards.'),
+      field('Token', token, 'It is saved on the server and cannot be read back. Use Test credentials afterwards.'),
     ],
     onSubmit: async () => {
       const message = await submitting('POST', '/api/github/accounts/' + a.id + '/token', { token: token.value });
       token.value = '';
+      if (!message) route();
+      return message;
+    },
+  });
+}
+
+function appAuthDialog(a) {
+  const appId = input({ type: 'number', min: '1', step: '1', required: '', value: a.app_id > 0 ? String(a.app_id) : '' });
+  const installId = input({ type: 'number', min: '1', step: '1', required: '', value: a.installation_id > 0 ? String(a.installation_id) : '' });
+  const keyAttrs = {
+    class: 'input',
+    rows: '6',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    placeholder: a.auth_type === 'github_app' && a.token_set
+      ? 'Leave empty to keep the stored private key, or paste a new PEM key…'
+      : '-----BEGIN RSA PRIVATE KEY-----\n...',
+  };
+  if (!(a.auth_type === 'github_app' && a.token_set)) keyAttrs.required = '';
+  const pem = h('textarea', keyAttrs);
+  openDialog({
+    title: 'Configure GitHub App for ' + a.login,
+    submitLabel: 'Save GitHub App',
+    body: [
+      h('p', {}, 'Authenticates via RS256 JWT and 1-hour installation tokens with automatic rotation.'),
+      field('App ID', appId),
+      field('Installation ID', installId),
+      field('Private key (.pem)', pem, 'Written to a 0600 file on the server and never shown again.'),
+    ],
+    onSubmit: async () => {
+      const message = await submitting('POST', '/api/github/accounts/' + a.id + '/app', {
+        app_id: Number(appId.value),
+        installation_id: Number(installId.value),
+        private_key: pem.value,
+      });
+      pem.value = '';
+      if (!message) route();
+      return message;
+    },
+  });
+}
+
+function webhookSecretDialog(a) {
+  const secret = input({ type: 'password', autocomplete: 'off', spellcheck: 'false', minlength: '8', required: '' });
+  openDialog({
+    title: (a.webhook_secret_set ? 'Replace' : 'Set') + ' webhook secret for ' + a.login,
+    submitLabel: 'Save secret',
+    body: [
+      h('p', {}, 'Configure GitHub repository/organization webhooks to POST JSON to /api/webhooks/github using this HMAC-SHA256 secret.'),
+      field('Webhook secret', secret, 'At least 8 characters. Saved in a 0600 file and never shown again.'),
+    ],
+    onSubmit: async () => {
+      const message = await submitting('POST', '/api/github/accounts/' + a.id + '/webhook-secret', { secret: secret.value });
+      secret.value = '';
       if (!message) route();
       return message;
     },
@@ -1891,22 +1955,66 @@ let drawing = 0; // a page that finishes loading after another was opened must n
 // The automatic refresh of a page that returned { refresh }. A new ticket is
 // taken at every page change, which ends the previous loop.
 let refreshTicket = 0;
+let eventSource = null;
+let currentRefresher = null;
+let sseRefreshTimer = null;
+
+function disconnectEvents() {
+  if (sseRefreshTimer) {
+    clearTimeout(sseRefreshTimer);
+    sseRefreshTimer = null;
+  }
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+}
+
+function connectEvents() {
+  if (eventSource || typeof EventSource === 'undefined' || !me) return;
+  const es = new EventSource('/api/events');
+  es.addEventListener('update', () => {
+    if (!me) {
+      disconnectEvents();
+      return;
+    }
+    if (!currentRefresher || document.visibilityState !== 'visible') return;
+    if (sseRefreshTimer) clearTimeout(sseRefreshTimer);
+    sseRefreshTimer = setTimeout(() => {
+      sseRefreshTimer = null;
+      if (currentRefresher && document.visibilityState === 'visible') {
+        currentRefresher.run();
+      }
+    }, 150);
+  });
+  es.onerror = () => {
+    if (!me || document.body.classList.contains('logged-out')) {
+      disconnectEvents();
+    }
+  };
+  eventSource = es;
+}
 
 function startRefresh(refresher, ticket) {
   let seconds = 10;
   let busy = false;
+  async function run() {
+    if (ticket !== refreshTicket || !me) return;
+    if (document.visibilityState !== 'visible' || busy) return;
+    busy = true;
+    try {
+      seconds = (await refresher.refresh()) || seconds;
+    } finally {
+      busy = false;
+    }
+  }
+  currentRefresher = { run };
   async function tick() {
     if (ticket !== refreshTicket || !me) return;
-    // Only while somebody looks: a hidden tab asks for nothing.
-    if (document.visibilityState === 'visible' && !busy) {
-      busy = true;
-      try {
-        seconds = (await refresher.refresh()) || seconds;
-      } finally {
-        busy = false;
-      }
-    }
-    if (ticket === refreshTicket) setTimeout(tick, seconds * 1000);
+    await run();
+    const sseOpen = typeof EventSource !== 'undefined' && eventSource && eventSource.readyState === EventSource.OPEN;
+    const waitSeconds = sseOpen ? Math.max(seconds, 60) : seconds;
+    if (ticket === refreshTicket) setTimeout(tick, waitSeconds * 1000);
   }
   setTimeout(tick, seconds * 1000);
 }
@@ -1914,12 +2022,16 @@ function startRefresh(refresher, ticket) {
 // Pages draw into a spare element first and are swapped in when they are
 // complete, so a reload (after a dialog) does not flash an empty page.
 async function route() {
-  if (!me) return;
+  if (!me) {
+    disconnectEvents();
+    return;
+  }
   closeMenu();
   refreshTicket++;
+  currentRefresher = null;
   const { page, arg } = currentPage();
   // Every navigation passes here; an app's own page uses the title of Apps.
-  document.title = page.title + ' · factory-node';
+  document.title = page.title + ' · workflow-node';
   nav.querySelectorAll('a').forEach((a) => a.classList.toggle('active', a.dataset.page === page.id));
   const ticket = ++drawing;
   const container = h('div');
@@ -1946,6 +2058,7 @@ function renderNav() {
 
 function showApp() {
   document.body.classList.remove('logged-out');
+  connectEvents();
   renderNav();
   document.getElementById('sidebar-foot').replaceChildren(userBlock());
   renderServerLine();

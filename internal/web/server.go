@@ -13,8 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/openbao"
+	"workflow-node/internal/store"
 )
 
 // Server holds what every request needs.
@@ -37,23 +38,57 @@ type Server struct {
 	// After a button press, a goroutine looks for the run every pollEvery, for up
 	// to findFor (roadmap: 3 s, 2 minutes). They are fields so a test can make
 	// them milliseconds instead of waiting two minutes.
-	pollEvery time.Duration
-	findFor   time.Duration
+	pollEvery    time.Duration
+	findFor      time.Duration
+	sse          *sseHub
+	feed         *eventFeed
+	metrics      *webMetrics
+	ssePingEvery time.Duration
+	bao          *openbao.Client
 }
 
-// NewServer needs the data folder because the GitHub tokens are files in its
-// secrets/ folder.
+// NewServer needs the data folder because the GitHub tokens and OpenBao
+// credentials are files in its secrets/ folder.
 func NewServer(db *sql.DB, dataDir string) *Server {
+	secretsDir := filepath.Join(dataDir, "secrets")
 	s := &Server{
-		started:    time.Now(),
-		db:         db,
-		loginLimit: newLoginLimiter(),
-		clock:      time.Now,
-		checks:     make(chan struct{}, 4),
-		anon:       &eventCap{now: time.Now},
-		gh:         github.NewClient(filepath.Join(dataDir, "secrets")),
-		pollEvery:  defaultPollEvery,
-		findFor:    defaultFindFor,
+		started:      time.Now(),
+		db:           db,
+		loginLimit:   newLoginLimiter(),
+		clock:        time.Now,
+		checks:       make(chan struct{}, 4),
+		anon:         &eventCap{now: time.Now},
+		gh:           github.NewClient(secretsDir),
+		pollEvery:    defaultPollEvery,
+		findFor:      defaultFindFor,
+		sse:          newSSEHub(),
+		feed:         newEventFeed(),
+		metrics:      newWebMetrics(),
+		ssePingEvery: defaultSSEPingInterval,
+		bao:          openbao.NewClient(secretsDir),
+	}
+	s.gh.LookupApp = func(login string) (github.AppConfig, bool) {
+		acc, err := store.GetAccountByLogin(s.db, login)
+		if err != nil || acc.AuthType != store.AuthGitHubApp {
+			return github.AppConfig{}, false
+		}
+		return github.AppConfig{
+			AppID:          acc.AppID,
+			InstallationID: acc.InstallationID,
+		}, true
+	}
+	s.bao.LookupConfig = func() (openbao.Config, error) {
+		cfg, err := store.GetOpenBaoConfig(s.db)
+		if err != nil {
+			return openbao.Config{}, err
+		}
+		return openbao.Config{
+			Address:      cfg.Address,
+			AuthMode:     cfg.AuthMode,
+			RoleID:       cfg.RoleID,
+			AppRoleMount: cfg.AppRoleMount,
+			Namespace:    cfg.Namespace,
+		}, nil
 	}
 	s.expireLeftoverDispatches()
 	return s
@@ -74,13 +109,15 @@ type handler func(w http.ResponseWriter, r *http.Request, me store.User)
 type route struct {
 	pattern string
 	action  Action
-	public  bool // only login: no session needed
+	public  bool // login or signed webhook: no session cookie needed
+	raw     http.HandlerFunc
 	handle  handler
 }
 
 func (s *Server) routes() []route {
 	return []route{
-		{pattern: "POST /api/login", public: true},
+		{pattern: "POST /api/login", public: true, raw: s.login},
+		{pattern: "POST /api/webhooks/github", public: true, raw: s.githubWebhook},
 
 		{pattern: "POST /api/logout", action: ActionSelf, handle: s.logout},
 		{pattern: "GET /api/me", action: ActionSelf, handle: s.me},
@@ -93,27 +130,64 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/security", action: ActionView, handle: s.securitySummary},
 		{pattern: "GET /api/compliance", action: ActionView, handle: s.compliance},
 		{pattern: "GET /api/secrets", action: ActionManageGitHub, handle: s.secretsInventory},
+		{pattern: "GET /api/openbao/config", action: ActionManageGitHub, handle: s.openbaoConfig},
+		{pattern: "POST /api/openbao/config", action: ActionManageGitHub, handle: s.saveOpenbaoConfig},
+		{pattern: "POST /api/openbao/test", action: ActionManageGitHub, handle: s.testOpenbao},
+		{pattern: "GET /api/openbao/mappings", action: ActionManageGitHub, handle: s.listOpenbaoMappings},
+		{pattern: "POST /api/openbao/mappings", action: ActionManageGitHub, handle: s.createOpenbaoMapping},
+		{pattern: "POST /api/openbao/mappings/{id}/delete", action: ActionManageGitHub, handle: s.deleteOpenbaoMapping},
+		{pattern: "POST /api/openbao/mappings/{id}/sync", action: ActionManageGitHub, handle: s.syncOpenbaoMapping},
+		{pattern: "GET /api/events", action: ActionView, handle: s.eventsSSE},
+		{pattern: "GET /api/events/feed", action: ActionView, handle: s.eventsFeed},
 
 		{pattern: "GET /api/apps", action: ActionView, handle: s.listApps},
 		{pattern: "GET /api/apps/{id}/runs", action: ActionView, handle: s.appRuns},
+		{pattern: "POST /api/apps/{id}/runs/{run_id}/cancel", action: ActionPress, handle: s.cancelRun},
+		{pattern: "POST /api/apps/{id}/runs/{run_id}/rerun-failed", action: ActionPress, handle: s.rerunFailedJobs},
+		{pattern: "GET /api/apps/{id}/runs/{run_id}/logs", action: ActionView, handle: s.failedRunLogs},
+		{pattern: "POST /api/apps/{id}/rollback", action: ActionPress, handle: s.quickRollback},
+		{pattern: "GET /api/inbox/failures", action: ActionView, handle: s.failureInbox},
+		{pattern: "POST /api/inbox/rerun-failed", action: ActionPress, handle: s.bulkRerunFailed},
+		{pattern: "GET /api/matrix", action: ActionView, handle: s.envMatrix},
+		{pattern: "GET /api/config/export", action: ActionManageGitHub, handle: s.exportConfigYAML},
+		{pattern: "POST /api/config/import", action: ActionManageGitHub, handle: s.importConfigYAML},
 		{pattern: "GET /api/apps/{id}/versions", action: ActionView, handle: s.appVersions},
 		{pattern: "GET /api/apps/{id}/assets/{asset_id}/download", action: ActionView, handle: s.downloadAsset},
+		{pattern: "GET /api/apps/{id}/workflows/designer", action: ActionView, handle: s.workflowDesigner},
+		{pattern: "POST /api/apps/{id}/workflows/compile", action: ActionView, handle: s.compileWorkflowIR},
+		{pattern: "POST /api/apps/{id}/workflows/save", action: ActionManageApp, handle: s.saveWorkflowIR},
+		{pattern: "POST /api/apps/{id}/workflows/pr", action: ActionManageApp, handle: s.openWorkflowPR},
+		{pattern: "POST /api/apps/{id}/workflows/bootstrap-guardrails", action: ActionManageApp, handle: s.bootstrapGuardrailsPR},
+		{pattern: "GET /api/templates", action: ActionManageGitHub, handle: s.listTemplates},
+		{pattern: "POST /api/templates", action: ActionManageGitHub, handle: s.saveTemplate},
+		{pattern: "POST /api/templates/{name}/delete", action: ActionManageGitHub, handle: s.deleteTemplate},
+		{pattern: "POST /api/templates/bulk-preview", action: ActionManageGitHub, handle: s.bulkPreviewTemplates},
+		{pattern: "POST /api/templates/bulk-apply", action: ActionManageGitHub, handle: s.bulkApplyTemplates},
 		{pattern: "POST /api/apps", action: ActionManageGitHub, handle: s.createApp},
-		{pattern: "POST /api/apps/{id}", action: ActionManageGitHub, handle: s.updateApp},
+		{pattern: "POST /api/apps/{id}", action: ActionManageApp, handle: s.updateApp},
 		{pattern: "POST /api/apps/{id}/delete", action: ActionManageGitHub, handle: s.deleteApp},
 
-		{pattern: "POST /api/apps/{id}/buttons", action: ActionManageGitHub, handle: s.createButton},
-		{pattern: "POST /api/buttons/{id}", action: ActionManageGitHub, handle: s.updateButton},
-		{pattern: "POST /api/buttons/{id}/delete", action: ActionManageGitHub, handle: s.deleteButton},
+		{pattern: "POST /api/apps/{id}/buttons", action: ActionManageApp, handle: s.createButton},
+		{pattern: "POST /api/buttons/{id}", action: ActionManageApp, handle: s.updateButton},
+		{pattern: "POST /api/buttons/{id}/delete", action: ActionManageApp, handle: s.deleteButton},
 		{pattern: "POST /api/buttons/{id}/run", action: ActionPress, handle: s.pressButton},
 
 		{pattern: "GET /api/settings/github", action: ActionManageGitHub, handle: s.githubSettings},
+		{pattern: "GET /api/settings/freeze", action: ActionView, handle: s.getFreeze},
+		{pattern: "POST /api/settings/freeze", action: ActionSettings, handle: s.setFreeze},
 		{pattern: "POST /api/settings/links", action: ActionSettings, handle: s.saveLinks},
 		{pattern: "GET /api/github/alerts", action: ActionManageGitHub, handle: s.githubAlerts},
 		{pattern: "POST /api/github/accounts", action: ActionManageGitHub, handle: s.createAccount},
 		{pattern: "POST /api/github/accounts/{id}/token", action: ActionManageGitHub, handle: s.setAccountToken},
+		{pattern: "POST /api/github/accounts/{id}/app", action: ActionManageGitHub, handle: s.setAccountApp},
+		{pattern: "POST /api/github/accounts/{id}/webhook-secret", action: ActionManageGitHub, handle: s.setAccountWebhookSecret},
 		{pattern: "POST /api/github/accounts/{id}/test", action: ActionManageGitHub, handle: s.testToken},
 		{pattern: "POST /api/github/accounts/{id}/delete", action: ActionManageGitHub, handle: s.deleteAccount},
+
+		{pattern: "GET /api/rbac", action: ActionManageUsers, handle: s.listRBAC},
+		{pattern: "POST /api/rbac/roles", action: ActionManageUsers, handle: s.setRBACRole},
+		{pattern: "POST /api/rbac/roles/{id}/delete", action: ActionManageUsers, handle: s.deleteRBACRole},
+		{pattern: "POST /api/rbac/users/{id}/reset-global", action: ActionManageUsers, handle: s.resetUserScope},
 
 		{pattern: "GET /api/users", action: ActionManageUsers, handle: s.listUsers},
 		{pattern: "POST /api/users", action: ActionManageUsers, handle: s.createUser},
@@ -130,12 +204,17 @@ func (s *Server) routes() []route {
 	}
 }
 
-// Routes registers the API.
+// Routes registers the API and loopback/admin-scoped metrics endpoint.
 func (s *Server) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /metrics", s.metricsHandler)
 	for _, rt := range s.routes() {
 		switch {
 		case rt.public:
-			mux.HandleFunc(rt.pattern, s.login)
+			h := rt.raw
+			if h == nil {
+				h = s.login
+			}
+			mux.HandleFunc(rt.pattern, h)
 		default:
 			mux.HandleFunc(rt.pattern, s.api(rt.action, rt.handle))
 		}
@@ -160,7 +239,7 @@ func (s *Server) api(action Action, h handler) http.HandlerFunc {
 			serverError(w, "check the session", err)
 			return
 		}
-		if !can(me, action) {
+		if !can(me, action) && !(action == ActionManageApp && s.hasAnyMaintainerRole(me)) {
 			s.record(r, me, string(action), "", store.ResultRefused, r.Method+" "+r.URL.Path)
 			writeError(w, http.StatusForbidden, "Your role is not allowed to do that.")
 			return

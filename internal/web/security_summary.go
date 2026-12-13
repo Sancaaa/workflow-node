@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Security summary (FN5): one table, apps by tools. Each cell is read from the
@@ -51,10 +51,16 @@ type securityRow struct {
 // summary cache make most of them free. A cell GitHub cannot answer is that
 // cell's error; it does not fail the page.
 func (s *Server) securitySummary(w http.ResponseWriter, r *http.Request, me store.User) {
-	apps, err := store.ListApps(s.db)
+	allApps, err := store.ListApps(s.db)
 	if err != nil {
 		serverError(w, "list apps", err)
 		return
+	}
+	apps := make([]store.App, 0, len(allApps))
+	for _, app := range allApps {
+		if s.canApp(me, app.ID, "", ActionView) {
+			apps = append(apps, app)
+		}
 	}
 	rows := make([]securityRow, 0, len(apps))
 	for _, app := range apps {

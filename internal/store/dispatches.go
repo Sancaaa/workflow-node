@@ -71,13 +71,73 @@ func CreateDispatchUnlessBusy(db *sql.DB, d Dispatch, busySince int64) (Dispatch
 // FinishDispatch records how a dispatch ended. It only changes a dispatch that
 // is still "dispatched", so a late answer cannot overwrite a final one.
 func FinishDispatch(db *sql.DB, id int64, state string, runID int64, runURL, message string) error {
-	_, err := db.Exec(
+	_, err := TryFinishDispatch(db, id, state, runID, runURL, message)
+	return err
+}
+
+// TryFinishDispatch atomically moves a "dispatched" row to a terminal state,
+// reporting true only to the caller that won the transition (e.g. webhook vs
+// polling fallback).
+func TryFinishDispatch(db *sql.DB, id int64, state string, runID int64, runURL, message string) (bool, error) {
+	res, err := db.Exec(
 		`UPDATE dispatches SET state = ?, run_id = ?, run_url = ?, error = ? WHERE id = ? AND state = ?`,
 		state, runID, runURL, message, id, DispatchSent)
 	if err != nil {
-		return fmt.Errorf("record the end of the dispatch: %w", err)
+		return false, fmt.Errorf("record the end of the dispatch: %w", err)
 	}
-	return nil
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// GetDispatch returns one dispatch by id, or ErrNotFound.
+func GetDispatch(db *sql.DB, id int64) (Dispatch, error) {
+	d, err := scanDispatch(db.QueryRow(`SELECT `+dispatchColumns+` FROM dispatches WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Dispatch{}, ErrNotFound
+	}
+	if err != nil {
+		return Dispatch{}, fmt.Errorf("read dispatch %d: %w", id, err)
+	}
+	return d, nil
+}
+
+// GetPendingDispatchByRequestID finds the active "dispatched" row matching
+// requestID (for instant webhook correlation), or ErrNotFound.
+func GetPendingDispatchByRequestID(db *sql.DB, requestID string) (Dispatch, error) {
+	if requestID == "" {
+		return Dispatch{}, ErrNotFound
+	}
+	d, err := scanDispatch(db.QueryRow(
+		`SELECT `+dispatchColumns+` FROM dispatches WHERE request_id = ? AND state = ? ORDER BY id DESC LIMIT 1`,
+		requestID, DispatchSent))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Dispatch{}, ErrNotFound
+	}
+	if err != nil {
+		return Dispatch{}, fmt.Errorf("find pending dispatch by request_id: %w", err)
+	}
+	return d, nil
+}
+
+// PendingDispatchesForApp returns active "dispatched" rows for an app.
+func PendingDispatchesForApp(db *sql.DB, appID int64) ([]Dispatch, error) {
+	rows, err := db.Query(
+		`SELECT `+dispatchColumns+` FROM dispatches WHERE app_id = ? AND state = ? ORDER BY id DESC`,
+		appID, DispatchSent)
+	if err != nil {
+		return nil, fmt.Errorf("list pending dispatches: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Dispatch
+	for rows.Next() {
+		d, err := scanDispatch(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 // ExpireDispatches turns every dispatch still "dispatched" and created before

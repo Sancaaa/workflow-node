@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Settings → GitHub accounts. Every handler here is behind ActionManageGitHub,
@@ -179,6 +179,14 @@ func (s *Server) setAccountToken(w http.ResponseWriter, r *http.Request, me stor
 		serverError(w, "save the token", err)
 		return
 	}
+	if err := s.gh.RemoveAppKey(a.Login); err != nil {
+		serverError(w, "remove the previous app key", err)
+		return
+	}
+	if err := store.SetAccountAuth(s.db, a.ID, store.AuthPAT, 0, 0); err != nil {
+		serverError(w, "update account auth mode", err)
+		return
+	}
 	if err := store.SetTokenSetAt(s.db, a.ID, s.now().Unix()); err != nil {
 		serverError(w, "record the token time", err)
 		return
@@ -188,6 +196,115 @@ func (s *Server) setAccountToken(w http.ResponseWriter, r *http.Request, me stor
 		detail = "replaced"
 	}
 	s.record(r, me, "github.token.set", target, store.ResultOK, detail)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setAccountApp configures GitHub App authentication (App ID, installation ID,
+// and write-only RSA private key .pem) on an account.
+func (s *Server) setAccountApp(w http.ResponseWriter, r *http.Request, me store.User) {
+	a, ok := s.loadAccount(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		AppID          int64  `json:"app_id"`
+		InstallationID int64  `json:"installation_id"`
+		PrivateKey     string `json:"private_key"`
+	}
+	if !readJSONMax(w, r, &req, 64<<10) {
+		return
+	}
+	target := "account " + a.Login
+	if req.AppID <= 0 || req.InstallationID <= 0 {
+		s.record(r, me, "github.app.set", target, store.ResultFailed, "invalid app_id or installation_id")
+		writeError(w, http.StatusBadRequest, "App ID and installation ID must both be positive numbers.")
+		return
+	}
+
+	keyText := strings.TrimSpace(req.PrivateKey)
+	if keyText != "" {
+		if err := s.gh.SaveAppKey(a.Login, keyText); err != nil {
+			if errors.Is(err, github.ErrInvalidAppKey) {
+				s.record(r, me, "github.app.set", target, store.ResultFailed, "invalid private key")
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			s.record(r, me, "github.app.set", target, store.ResultFailed, "an internal error")
+			serverError(w, "save the app key", err)
+			return
+		}
+		if err := store.SetTokenSetAt(s.db, a.ID, s.now().Unix()); err != nil {
+			serverError(w, "record the app key time", err)
+			return
+		}
+	} else if a.AuthType != store.AuthGitHubApp || a.TokenSetAt == 0 {
+		s.record(r, me, "github.app.set", target, store.ResultFailed, "missing private key")
+		writeError(w, http.StatusBadRequest, "Paste the GitHub App private key (.pem).")
+		return
+	}
+
+	if err := store.SetAccountAuth(s.db, a.ID, store.AuthGitHubApp, req.AppID, req.InstallationID); err != nil {
+		serverError(w, "save the GitHub App settings", err)
+		return
+	}
+	if err := s.gh.RemoveToken(a.Login); err != nil {
+		serverError(w, "remove the previous PAT file", err)
+		return
+	}
+	s.record(r, me, "github.app.set", target, store.ResultOK,
+		fmt.Sprintf("app_id %d installation_id %d", req.AppID, req.InstallationID))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setAccountWebhookSecret saves (or clears) the write-only HMAC-SHA256 webhook
+// secret for an account in <data>/secrets/.
+func (s *Server) setAccountWebhookSecret(w http.ResponseWriter, r *http.Request, me store.User) {
+	a, ok := s.loadAccount(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Secret string `json:"secret"`
+		Clear  bool   `json:"clear"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	target := "account " + a.Login
+
+	if req.Clear {
+		if err := s.gh.RemoveWebhookSecret(a.Login); err != nil {
+			serverError(w, "remove the webhook secret", err)
+			return
+		}
+		if err := store.SetWebhookSecret(s.db, a.ID, false); err != nil {
+			serverError(w, "clear webhook secret flag", err)
+			return
+		}
+		s.record(r, me, "github.webhook.set", target, store.ResultOK, "cleared")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	if err := s.gh.SaveWebhookSecret(a.Login, req.Secret); err != nil {
+		if errors.Is(err, github.ErrInvalidWebhookSecret) {
+			s.record(r, me, "github.webhook.set", target, store.ResultFailed, "invalid webhook secret")
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.record(r, me, "github.webhook.set", target, store.ResultFailed, "an internal error")
+		serverError(w, "save the webhook secret", err)
+		return
+	}
+	if err := store.SetWebhookSecret(s.db, a.ID, true); err != nil {
+		serverError(w, "record webhook secret flag", err)
+		return
+	}
+	detail := "set"
+	if a.WebhookSecretSet {
+		detail = "replaced"
+	}
+	s.record(r, me, "github.webhook.set", target, store.ResultOK, detail)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -209,10 +326,14 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request, me store.
 		serverError(w, "remove the account", err)
 		return
 	}
-	if err := s.gh.RemoveToken(a.Login); err != nil {
+	if err := errors.Join(
+		s.gh.RemoveToken(a.Login),
+		s.gh.RemoveAppKey(a.Login),
+		s.gh.RemoveWebhookSecret(a.Login),
+	); err != nil {
 		// The account is gone; only the file is left. Say so loudly.
-		s.record(r, me, "github.account.remove", target, store.ResultFailed, "the account was removed but its token file could not be")
-		serverError(w, "remove the token file", err)
+		s.record(r, me, "github.account.remove", target, store.ResultFailed, "the account was removed but its credential files could not be")
+		serverError(w, "remove the credential files", err)
 		return
 	}
 	s.record(r, me, "github.account.remove", target, store.ResultOK, "")

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // The security gate (FN9). A button marked gated is refused while the app's
@@ -89,10 +89,32 @@ func (s *Server) gateProblems(app store.App) ([]string, string) {
 //
 // refuse is the press's own refusal, used for the 400.
 func (s *Server) gatePress(w http.ResponseWriter, r *http.Request, me store.User, b store.Button, app store.App, overrideReason string, refuse func(int, string)) bool {
-	if !b.Gated {
-		return true
+	freeze, err := store.GetFreeze(s.db)
+	if err != nil {
+		serverError(w, "check deployment freeze", err)
+		return false
 	}
-	problems, snapshot := s.gateProblems(app)
+	freezeActive := freeze.Enabled && b.EffectiveEnvScope() == store.EnvProduction
+
+	problems := []string{}
+	snapshot := ""
+	if freezeActive {
+		msg := "Global Deployment Freeze is active"
+		if freeze.Reason != "" {
+			msg += ": " + freeze.Reason
+		}
+		problems = append(problems, msg)
+		snapshot = "freeze: " + freeze.Reason
+	}
+	if b.Gated {
+		secProblems, secSnap := s.gateProblems(app)
+		problems = append(problems, secProblems...)
+		if snapshot != "" && secSnap != "" {
+			snapshot += "; " + secSnap
+		} else if secSnap != "" {
+			snapshot = secSnap
+		}
+	}
 	if len(problems) == 0 {
 		return true
 	}
@@ -101,9 +123,27 @@ func (s *Server) gatePress(w http.ResponseWriter, r *http.Request, me store.User
 
 	if overrideReason == "" {
 		s.record(r, me, "button.gate.refused", target, store.ResultRefused, list)
+		s.pushFeed(FeedEvent{
+			Type:    "button.gate.refused",
+			AppID:   app.ID,
+			App:     app.Name,
+			Repo:    app.Owner + "/" + app.Repo,
+			Actor:   me.Username,
+			Message: "Deployment guard refused " + b.Label + " on " + app.Name + ": " + list + ".",
+		})
+		s.broadcastSSE("update", map[string]any{"type": "gate", "app_id": app.ID, "state": "refused", "freeze": freezeActive})
+		prefix := "The security gate refused this press: "
+		if freezeActive && len(problems) == 1 {
+			prefix = ""
+		}
+		errText := prefix + list
+		if !strings.HasSuffix(errText, ".") {
+			errText += "."
+		}
 		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "The security gate refused this press: " + list + ".",
-			"gate":  problems,
+			"error":  errText,
+			"gate":   problems,
+			"freeze": freezeActive,
 		})
 		return false
 	}
@@ -111,7 +151,7 @@ func (s *Server) gatePress(w http.ResponseWriter, r *http.Request, me store.User
 	// can() with the admin action, as the rest of the code asks who is an admin.
 	if !can(me, ActionManageGitHub) {
 		s.record(r, me, "button.gate.refused", target, store.ResultRefused, "an override needs an admin; problems: "+list)
-		writeError(w, http.StatusForbidden, "Only an admin may override the security gate.")
+		writeError(w, http.StatusForbidden, "Only an admin may override the security gate or deployment freeze.")
 		return false
 	}
 	reason, err := cleanOverrideReason(overrideReason)
@@ -121,6 +161,15 @@ func (s *Server) gatePress(w http.ResponseWriter, r *http.Request, me store.User
 	}
 	s.record(r, me, "button.gate.override", target, store.ResultOK,
 		"reason: "+reason+"; summary: "+snapshot+"; problems: "+list)
+	s.pushFeed(FeedEvent{
+		Type:    "button.gate.override",
+		AppID:   app.ID,
+		App:     app.Name,
+		Repo:    app.Owner + "/" + app.Repo,
+		Actor:   me.Username,
+		Message: me.Username + " overrode deployment guard for " + b.Label + " on " + app.Name + ": " + reason,
+	})
+	s.broadcastSSE("update", map[string]any{"type": "gate", "app_id": app.ID, "state": "override"})
 	return true
 }
 

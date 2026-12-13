@@ -5,7 +5,7 @@ package web
 
 // sessionCookie is this tool's own name, so two tools on one host never read
 // each other's session.
-const sessionCookie = "factory_session"
+const sessionCookie = "workflow_session"
 
 // otherDashboards are the settings keys of the dashboards this tool links to,
 // in the order the sidebar shows them.

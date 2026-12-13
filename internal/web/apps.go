@@ -11,8 +11,8 @@ import (
 	"sync"
 	"unicode"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Apps: adding, renaming and removing them is for admins (ActionManageGitHub);
@@ -32,9 +32,10 @@ const (
 	maxPosition = 9999
 )
 
-// refreshSeconds is the interval the page is told to use.
+// refreshSeconds is the interval the page is told to use. When SSE subscribers
+// are connected or GitHub rate limit is low, fallback polling slows to 60s.
 func (s *Server) refreshSeconds() int {
-	if s.gh.LowRate() {
+	if s.sse.count() > 0 || s.gh.LowRate() {
 		return refreshSlow
 	}
 	return refreshNormal
@@ -80,9 +81,20 @@ type appCard struct {
 // slow repository does not make the others wait for it. A repository that
 // cannot be read shows its error on its own card and does not fail the page.
 func (s *Server) listApps(w http.ResponseWriter, r *http.Request, me store.User) {
-	apps, err := store.ListApps(s.db)
+	allApps, err := store.ListApps(s.db)
 	if err != nil {
 		serverError(w, "list apps", err)
+		return
+	}
+	apps := make([]store.App, 0, len(allApps))
+	for _, app := range allApps {
+		if s.canApp(me, app.ID, "", ActionView) {
+			apps = append(apps, app)
+		}
+	}
+	freeze, err := store.GetFreeze(s.db)
+	if err != nil {
+		serverError(w, "read deployment freeze", err)
 		return
 	}
 
@@ -133,7 +145,7 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request, me store.User)
 	for _, card := range cards {
 		active = active || anyActive(card.Buttons)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"apps": cards, "refresh_seconds": s.refreshWhile(active)})
+	writeJSON(w, http.StatusOK, map[string]any{"apps": cards, "freeze": freeze, "refresh_seconds": s.refreshWhile(active)})
 }
 
 // loadApp finds the app a route is about, from its {id}.
@@ -178,6 +190,11 @@ func (s *Server) appRuns(w http.ResponseWriter, r *http.Request, me store.User) 
 	if !ok {
 		return
 	}
+	if !s.canApp(me, app.ID, "", ActionView) {
+		s.record(r, me, string(ActionView), "app "+app.Owner+"/"+app.Repo, store.ResultRefused, "scoped RBAC")
+		writeError(w, http.StatusForbidden, "Your role does not allow access to this app.")
+		return
+	}
 
 	var workflow int64
 	if text := r.URL.Query().Get("workflow"); text != "" {
@@ -217,6 +234,7 @@ func (s *Server) appRuns(w http.ResponseWriter, r *http.Request, me store.User) 
 		"workflows":       workflows,
 		"runs":            s.runViews(app, runs),
 		"buttons":         buttons,
+		"can_control":     s.canApp(me, app.ID, "", ActionPress),
 		"releases":        releases,
 		"releases_error":  releaseError,
 		"refresh_seconds": s.refreshWhile(anyActive(buttons)),
@@ -310,6 +328,11 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request, me store.User
 func (s *Server) updateApp(w http.ResponseWriter, r *http.Request, me store.User) {
 	app, ok := s.loadApp(w, r)
 	if !ok {
+		return
+	}
+	if !s.canApp(me, app.ID, "", ActionManageApp) {
+		s.failAppChange(w, r, me, "app.change", "app "+app.Owner+"/"+app.Repo, store.ResultRefused, http.StatusForbidden,
+			"Your role does not allow managing this app.")
 		return
 	}
 	var req struct {

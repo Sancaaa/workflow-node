@@ -1,11 +1,18 @@
 package github
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/nacl/box"
 )
 
 func TestRepoSecretsReadsNamesAndDatesAndNothingElse(t *testing.T) {
@@ -90,5 +97,121 @@ func TestRepoSecretsRefusesABadDateWithoutPanicking(t *testing.T) {
 
 	if _, _, err := c.RepoSecrets("octo", "octo", "shop"); err == nil {
 		t.Error("a bad updated_at was accepted")
+	}
+}
+
+func TestPutSecretsDependabotAndVariablesWithNaClBox(t *testing.T) {
+	pub, priv, err := box.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(pub[:])
+
+	var mu sync.Mutex
+	actionsSecrets := map[string]string{}
+	dependabotSecrets := map[string]string{}
+	variables := map[string]string{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Method == http.MethodGet && (r.URL.Path == "/repos/o/r/actions/secrets/public-key" || r.URL.Path == "/repos/o/r/dependabot/secrets/public-key"):
+			_ = json.NewEncoder(w).Encode(map[string]string{"key_id": "key-42", "key": pubB64})
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/o/r/actions/secrets/MY_SECRET":
+			var body struct {
+				EncryptedValue string `json:"encrypted_value"`
+				KeyID          string `json:"key_id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.KeyID != "key-42" {
+				t.Errorf("wrong key_id %q", body.KeyID)
+			}
+			actionsSecrets["MY_SECRET"] = body.EncryptedValue
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodDelete && r.URL.Path == "/repos/o/r/actions/secrets/MY_SECRET":
+			delete(actionsSecrets, "MY_SECRET")
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPut && r.URL.Path == "/repos/o/r/dependabot/secrets/DEP_SECRET":
+			var body struct {
+				EncryptedValue string `json:"encrypted_value"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			dependabotSecrets["DEP_SECRET"] = body.EncryptedValue
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPatch && r.URL.Path == "/repos/o/r/actions/variables/APP_ENV":
+			if _, ok := variables["APP_ENV"]; !ok {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			var body struct {
+				Value string `json:"value"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			variables["APP_ENV"] = body.Value
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/o/r/actions/variables":
+			var body struct {
+				Name  string `json:"name"`
+				Value string `json:"value"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			variables[body.Name] = body.Value
+			w.WriteHeader(http.StatusCreated)
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/actions/variables":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"total_count": 1,
+				"variables":   []map[string]string{{"name": "APP_ENV", "updated_at": "2026-12-13T10:00:00Z"}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c := NewClient(t.TempDir())
+	c.BaseURL = srv.URL
+	if err := c.SaveToken("o", "ghp_test_token"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.PutSecret("o", "o", "r", "MY_SECRET", []byte("secret-value-1")); err != nil {
+		t.Fatal(err)
+	}
+	cipherBytes, err := base64.StdEncoding.DecodeString(actionsSecrets["MY_SECRET"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, ok := box.OpenAnonymous(nil, cipherBytes, pub, priv)
+	if !ok || string(plain) != "secret-value-1" {
+		t.Fatalf("sealed secret decrypt failed: ok=%v plain=%q", ok, string(plain))
+	}
+
+	if err := c.DeleteSecret("o", "o", "r", "MY_SECRET"); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := actionsSecrets["MY_SECRET"]; exists {
+		t.Fatal("DeleteSecret did not remove secret")
+	}
+
+	if err := c.PutDependabotSecret("o", "o", "r", "DEP_SECRET", []byte("dep-secret")); err != nil {
+		t.Fatal(err)
+	}
+	if dependabotSecrets["DEP_SECRET"] == "" {
+		t.Fatal("PutDependabotSecret did not write encrypted secret")
+	}
+
+	if err := c.PutVariable("o", "o", "r", "APP_ENV", "staging"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.PutVariable("o", "o", "r", "APP_ENV", "production"); err != nil {
+		t.Fatal(err)
+	}
+	vars, total, err := c.RepoVariables("o", "o", "r")
+	if err != nil || total != 1 || len(vars) != 1 || vars[0].Name != "APP_ENV" {
+		t.Fatalf("RepoVariables = (%+v, %d, %v)", vars, total, err)
+	}
+	if variables["APP_ENV"] != "production" {
+		t.Errorf("variable = %q, want production", variables["APP_ENV"])
 	}
 }

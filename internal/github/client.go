@@ -70,14 +70,17 @@ type cached struct {
 type Client struct {
 	BaseURL    string
 	HTTP       *http.Client
-	SecretsDir string // where github-<login>.token files live
+	SecretsDir string // where github-<login>.token / github-app-<login>.pem files live
 	MaxBody    int64
 	Now        func() time.Time // tests replace it to move time
+	// LookupApp tells Client when an account uses GitHub App auth instead of a PAT.
+	LookupApp func(account string) (AppConfig, bool)
 
-	mu     sync.Mutex
-	cache  map[string]*cached
-	stats  map[string]*Stats
-	expiry map[string]string // raw GitHub-Authentication-Token-Expiration, by account
+	mu        sync.Mutex
+	cache     map[string]*cached
+	appTokens map[string]*cachedAppToken
+	stats     map[string]*Stats
+	expiry    map[string]string // raw GitHub-Authentication-Token-Expiration, by account
 	// summaries holds the security summary read for each repository and tool
 	// (summary.go). One entry each, replaced when a newer artifact arrives.
 	summaries map[string]*summaryEntry
@@ -94,6 +97,7 @@ func NewClient(secretsDir string) *Client {
 		MaxBody:    DefaultMaxBody,
 		Now:        time.Now,
 		cache:      map[string]*cached{},
+		appTokens:  map[string]*cachedAppToken{},
 		stats:      map[string]*Stats{},
 		expiry:     map[string]string{},
 		summaries:  map[string]*summaryEntry{},
@@ -153,7 +157,7 @@ func (c *Client) GetFresh(account, path string, maxAge time.Duration) ([]byte, e
 	}
 	c.mu.Unlock()
 
-	token, err := c.loadToken(account)
+	token, err := c.bearerToken(account)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +180,9 @@ func (c *Client) GetFresh(account, path string, maxAge time.Duration) ([]byte, e
 	defer resp.Body.Close()
 
 	c.noteHeaders(account, resp)
+	if resp.StatusCode == http.StatusUnauthorized {
+		c.invalidateAppToken(account)
+	}
 
 	switch {
 	case resp.StatusCode == http.StatusNotModified && etag != "":
@@ -218,7 +225,7 @@ func setHeaders(req *http.Request, token string) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("User-Agent", "factory-node")
+	req.Header.Set("User-Agent", "workflow-node")
 }
 
 // Post sends payload as JSON to path (such as ".../dispatches") and expects the
@@ -226,41 +233,94 @@ func setHeaders(req *http.Request, token string) {
 // GitHub, so every call goes out. The token, the headers, the body cap and the
 // sentences for failures are the ones of Get.
 func (c *Client) Post(account, path string, payload any, want int) error {
+	return c.doJSON(http.MethodPost, account, path, payload, want)
+}
+
+// Put sends payload as JSON via PUT and accepts any of want status codes.
+func (c *Client) Put(account, path string, payload any, want ...int) error {
+	return c.doJSON(http.MethodPut, account, path, payload, want...)
+}
+
+// Patch sends payload as JSON via PATCH and accepts any of want status codes.
+func (c *Client) Patch(account, path string, payload any, want ...int) error {
+	return c.doJSON(http.MethodPatch, account, path, payload, want...)
+}
+
+// Delete sends an HTTP DELETE request and accepts any of want status codes.
+func (c *Client) Delete(account, path string, want ...int) error {
+	_, err := c.doJSONResponse(http.MethodDelete, account, path, nil, want...)
+	return err
+}
+
+// PostJSON sends payload as JSON via POST and returns the response body.
+func (c *Client) PostJSON(account, path string, payload any, want ...int) ([]byte, error) {
+	return c.doJSONResponse(http.MethodPost, account, path, payload, want...)
+}
+
+// PutJSON sends payload as JSON via PUT and returns the response body.
+func (c *Client) PutJSON(account, path string, payload any, want ...int) ([]byte, error) {
+	return c.doJSONResponse(http.MethodPut, account, path, payload, want...)
+}
+
+func (c *Client) doJSON(method, account, path string, payload any, want ...int) error {
+	_, err := c.doJSONResponse(method, account, path, payload, want...)
+	return err
+}
+
+func (c *Client) doJSONResponse(method, account, path string, payload any, want ...int) ([]byte, error) {
 	account = strings.ToLower(account)
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("encode the request: %w", err)
+	var bodyReader io.Reader
+	if payload != nil {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, fmt.Errorf("encode the request: %w", err)
+		}
+		bodyReader = bytes.NewReader(data)
 	}
-	token, err := c.loadToken(account)
+	token, err := c.bearerToken(account)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, c.BaseURL+path, bytes.NewReader(data))
+	req, err := http.NewRequest(method, c.BaseURL+path, bodyReader)
 	if err != nil {
-		return fmt.Errorf("build the request: %w", err)
+		return nil, fmt.Errorf("build the request: %w", err)
 	}
 	setHeaders(req, token)
-	req.Header.Set("Content-Type", "application/json")
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
+		return nil, &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
 	defer resp.Body.Close()
 
 	c.noteHeaders(account, resp)
-	if resp.StatusCode == want {
-		return nil
+	if resp.StatusCode == http.StatusUnauthorized {
+		c.invalidateAppToken(account)
+	}
+	limit := c.MaxBody
+	if limit <= 0 {
+		limit = DefaultMaxBody
+	}
+	for _, code := range want {
+		if resp.StatusCode == code {
+			body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+			if err != nil {
+				return nil, &Error{Message: "GitHub's answer was cut off."}
+			}
+			if int64(len(body)) > limit {
+				return nil, &Error{Status: resp.StatusCode, Message: "GitHub's answer is larger than this tool accepts."}
+			}
+			return body, nil
+		}
 	}
 
 	failure := c.failure(resp, path)
 	// GitHub's own words, for the callers that can use them (422 says which input
 	// it did not like). Read within the same cap as Get.
-	limit := c.MaxBody
-	if limit <= 0 {
-		limit = DefaultMaxBody
-	}
 	if body, err := io.ReadAll(io.LimitReader(resp.Body, limit)); err == nil {
 		var answer struct {
 			Message string `json:"message"`
@@ -269,7 +329,7 @@ func (c *Client) Post(account, path string, payload any, want int) error {
 			failure.Detail = cleanDetail(answer.Message)
 		}
 	}
-	return failure
+	return nil, failure
 }
 
 // cleanDetail keeps the printable start of a text from GitHub.
@@ -388,9 +448,9 @@ func (c *Client) ExpiryOf(account string) string {
 	return c.expiry[strings.ToLower(account)]
 }
 
-// ClearAccount forgets the account's cached answers and its expiry. It is for
-// a token that was replaced or removed: what the old one could see says
-// nothing about the new one. The counters stay.
+// ClearAccount forgets the account's cached answers, cached installation token,
+// and expiry. It is for credentials that were replaced or removed: what the old
+// one could see says nothing about the new one. The counters stay.
 func (c *Client) ClearAccount(account string) {
 	account = strings.ToLower(account)
 	c.mu.Lock()
@@ -400,7 +460,28 @@ func (c *Client) ClearAccount(account string) {
 			delete(c.cache, key)
 		}
 	}
+	delete(c.appTokens, account)
 	delete(c.expiry, account)
+}
+
+// InvalidateRepo drops cached API answers for owner/repo across all accounts
+// (e.g. when a webhook signals new run, job, or deployment activity).
+func (c *Client) InvalidateRepo(owner, repo string) {
+	if owner == "" || repo == "" {
+		return
+	}
+	target := strings.ToLower(owner + "/" + repo)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key := range c.cache {
+		_, path, ok := strings.Cut(key, " ")
+		if !ok {
+			continue
+		}
+		if strings.EqualFold(repoOf(path), target) {
+			delete(c.cache, key)
+		}
+	}
 }
 
 // ParseExpiry reads GitHub's expiry text, which looks like

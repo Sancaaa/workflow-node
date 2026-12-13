@@ -319,7 +319,7 @@ textarea.input { height: auto; padding: 8px 12px; font-family: var(--mono); font
 .clipboard-helper { position: fixed; left: -9999px; top: 0; }
 /* kit:end base */
 
-/* factory-node's own: a tag after a name, and some room above a table. */
+/* workflow-node's own: a tag after a name, and some room above a table. */
 .tag { margin-right: 0; margin-left: 8px; }
 table { margin-top: 16px; }
 
@@ -468,10 +468,8 @@ tr.secret-old td.num { color: var(--warn-text); }
 .release-notes { white-space: pre-wrap; word-break: break-word; font-size: 13px; color: var(--text-muted); margin: 4px 0 8px; }
 .digest { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 
-/* Where each version runs and the trail of a commit (FN8). */
+/* Where each version runs (FN8). */
 .sha { font-family: var(--mono); font-size: 13px; }
-.step { word-break: break-word; }
-.step-failed { color: var(--danger-text); font-weight: 500; }
 
 /* ----------------------------------------------------------- compliance (FN9) */
 

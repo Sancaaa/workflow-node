@@ -2,12 +2,11 @@ package web
 
 import (
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Following the runs that buttons start: finding the run a press led to (a
@@ -61,7 +60,7 @@ func (s *Server) buttonViews(me store.User, app store.App) []buttonView {
 
 	views := make([]buttonView, 0, len(buttons))
 	for _, b := range buttons {
-		view := buttonView{Button: b, CanPress: canPress(me, b)}
+		view := buttonView{Button: b, CanPress: s.canPressApp(me, app.ID, b)}
 		if d, ok := last[b.ID]; ok {
 			dv := &dispatchView{Dispatch: d}
 			if d.State == store.DispatchFound && d.RunID != 0 {
@@ -125,6 +124,9 @@ func (s *Server) findRun(app store.App, workflow, target string, d store.Dispatc
 
 	var lastErr error
 	for {
+		if cur, gerr := store.GetDispatch(s.db, d.ID); gerr == nil && cur.State != store.DispatchSent {
+			return
+		}
 		runs, err := s.gh.DispatchRuns(app.Owner, app.Owner, app.Repo, workflow, since, shortFresh)
 		lastErr = err
 		for _, run := range runs {
@@ -147,24 +149,27 @@ func (s *Server) findRun(app store.App, workflow, target string, d store.Dispatc
 			slog.Error("look for the run of a button", "err", lastErr)
 		}
 	}
-	if err := store.FinishDispatch(s.db, d.ID, store.DispatchNotFound, 0, "", message); err != nil {
+	won, err := store.TryFinishDispatch(s.db, d.ID, store.DispatchNotFound, 0, "", message)
+	if err != nil {
 		slog.Error("record that a run was not found", "err", err)
 		return
 	}
-	s.recordFrom(ip, who, "button.run", target, store.ResultFailed, "request_id "+d.RequestID+": "+message)
+	if won {
+		s.metrics.dispatchNotFound.Add(1)
+		s.recordFrom(ip, who, "button.run", target, store.ResultFailed, "request_id "+d.RequestID+": "+message)
+		s.broadcastSSE("update", map[string]any{
+			"type":       "dispatch",
+			"app_id":     d.AppID,
+			"button_id":  d.ButtonID,
+			"state":      store.DispatchNotFound,
+			"request_id": d.RequestID,
+		})
+	}
 }
 
 // runFound records the run a press led to, in the dispatch and in History.
 func (s *Server) runFound(d store.Dispatch, run github.Run, target string, who store.User, ip string) {
-	if err := store.FinishDispatch(s.db, d.ID, store.DispatchFound, run.ID, run.HTMLURL, ""); err != nil {
-		slog.Error("record the run of a button", "err", err)
-		return
-	}
-	detail := "request_id " + d.RequestID + " is run " + strconv.FormatInt(run.ID, 10)
-	if run.HTMLURL != "" { // only a github.com link is kept (readRuns)
-		detail += " " + run.HTMLURL
-	}
-	s.recordFrom(ip, who, "button.run", target, store.ResultOK, detail)
+	s.finishRunFound(d, run.ID, run.HTMLURL, target, who, ip, "poll")
 }
 
 // expireLeftoverDispatches runs when the server starts. A dispatch still marked

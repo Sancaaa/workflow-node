@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // testClock is the GitHub client's clock, moved by the test, so the short

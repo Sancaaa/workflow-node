@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"factory-node/internal/github"
+	"workflow-node/internal/github"
 )
 
 const shopLink = "https://github.com/octo/shop"
@@ -144,7 +144,7 @@ func TestUnknownDeploysAreCountedAndNeverGuessed(t *testing.T) {
 		testRun(3, "Deploy", "deploy staging v1.0.4 x", "completed", "success", "main", hexSHA(1), "2026-12-04T10:00:00Z"),
 		testRun(4, "Test", "Test", "completed", "success", "main", hexSHA(1), "2026-12-04T11:00:00Z"),
 	}
-	view := versionsOf(runs, nil, "main", shopLink)
+	view := versionsOf(runs, nil, shopLink)
 	if view.UnknownDeploys != 2 {
 		t.Errorf("unknown deploys: %d, want 2", view.UnknownDeploys)
 	}
@@ -155,97 +155,8 @@ func TestUnknownDeploysAreCountedAndNeverGuessed(t *testing.T) {
 	if view.LatestRelease != "" {
 		t.Errorf("latest release: %q", view.LatestRelease)
 	}
-	if got := versionsOf(runs, releasesOfTags("v2.0.0", "v1.0.0"), "main", shopLink).LatestRelease; got != "v2.0.0" {
+	if got := versionsOf(runs, releasesOfTags("v2.0.0", "v1.0.0"), shopLink).LatestRelease; got != "v2.0.0" {
 		t.Errorf("latest release: %q", got)
-	}
-}
-
-func labelsOf(row trailRow) string {
-	labels := []string{}
-	for _, step := range row.Steps {
-		labels = append(labels, step.Label)
-	}
-	return strings.Join(labels, " > ")
-}
-
-func TestTheTrailKeepsTheDefaultBranchAndTenCommitsNewestFirst(t *testing.T) {
-	runs := []github.Run{}
-	for i := 0; i < 12; i++ {
-		runs = append(runs, testRun(int64(100+i), "security", "security x", "completed", "success", "main", hexSHA(i+1),
-			fmt.Sprintf("2026-12-04T%02d:00:00Z", i)))
-	}
-	// A newer run on another branch, and a run of an old commit that is also on a
-	// branch: neither counts.
-	runs = append(runs, testRun(200, "security", "security x", "completed", "success", "feature", hexSHA(50), "2026-12-04T20:00:00Z"))
-	runs = append(runs, testRun(201, "container", "container x", "completed", "success", "feature", hexSHA(1), "2026-12-04T21:00:00Z"))
-
-	rows := trailOf(runs, "main", shopLink)
-	if len(rows) != 10 {
-		t.Fatalf("%d commits, want 10", len(rows))
-	}
-	if rows[0].SHA != hexSHA(12) || rows[9].SHA != hexSHA(3) {
-		t.Errorf("order: first %s, last %s", rows[0].SHA, rows[9].SHA)
-	}
-	for _, row := range rows {
-		if row.SHA == hexSHA(50) {
-			t.Error("a commit that has runs only on another branch is in the trail")
-		}
-		if len(row.Steps) != 1 {
-			t.Errorf("%s has %d steps: a run of another branch was added", row.SHA, len(row.Steps))
-		}
-		if row.Short != row.SHA[:7] || row.URL != shopLink+"/commit/"+row.SHA {
-			t.Errorf("row: %+v", row)
-		}
-	}
-
-	if got := trailOf(runs, "", shopLink); len(got) != 0 {
-		t.Errorf("with no default branch: %d rows", len(got))
-	}
-}
-
-func TestTheTrailPutsStepsInPipelineOrderAndKeepsTheNewestOfALabel(t *testing.T) {
-	x := hexSHA(7)
-	// Newest first is how GitHub lists them; the order here is scrambled to show
-	// that created_at decides.
-	runs := []github.Run{
-		testRun(15, "Deploy", "deploy staging v1.0.4 b", "completed", "success", "main", x, "2026-12-04T08:40:00Z"), // the re-dispatch
-		testRun(11, "security", "security a", "completed", "success", "main", x, "2026-12-04T08:00:00Z"),
-		testRun(16, "Deploy", "Deploy production 0123456789abcdef", "in_progress", "", "main", x, "2026-12-04T08:50:00Z"),
-		testRun(13, "Deploy", "deploy staging v1.0.4 a", "completed", "failure", "main", x, "2026-12-04T08:20:00Z"),
-		testRun(12, "container", "container a", "completed", "success", "main", x, "2026-12-04T08:10:00Z"),
-		testRun(14, "release", "release v1.0.4 a", "completed", "success", "main", x, "2026-12-04T08:30:00Z"),
-	}
-	rows := trailOf(runs, "main", shopLink)
-	if len(rows) != 1 {
-		t.Fatalf("rows: %+v", rows)
-	}
-	// The failed staging run is gone; the newest one is in its own place, after release.
-	if got := labelsOf(rows[0]); got != "security > container > release > deploy staging > deploy (unknown environment)" {
-		t.Errorf("steps: %s", got)
-	}
-	staging := rows[0].Steps[3]
-	if staging.Conclusion != "success" || staging.Status != "completed" || staging.RunURL != "https://github.com/octo/shop/actions/runs/15" {
-		t.Errorf("staging step: %+v", staging)
-	}
-	last := rows[0].Steps[4]
-	if last.Status != "in_progress" || last.Conclusion != "" || last.RunURL != "https://github.com/octo/shop/actions/runs/16" {
-		t.Errorf("last step: %+v", last)
-	}
-}
-
-func TestARunWithABadShaIsSkippedFromTheTrail(t *testing.T) {
-	good := hexSHA(1)
-	runs := []github.Run{
-		testRun(1, "security", "security", "completed", "success", "main", good, "2026-12-04T08:00:00Z"),
-		testRun(2, "security", "security", "completed", "success", "main", "abc123", "2026-12-04T09:00:00Z"),
-		testRun(3, "security", "security", "completed", "success", "main", "", "2026-12-04T09:10:00Z"),
-		testRun(4, "security", "security", "completed", "success", "main", strings.ToUpper(hexSHA(255)), "2026-12-04T09:20:00Z"),
-		testRun(5, "security", "security", "completed", "success", "main", good+"0", "2026-12-04T09:30:00Z"),
-		testRun(6, "security", "security", "completed", "success", "main", "../../"+good[:34], "2026-12-04T09:40:00Z"),
-	}
-	rows := trailOf(runs, "main", shopLink)
-	if len(rows) != 1 || rows[0].SHA != good {
-		t.Errorf("rows: %+v", rows)
 	}
 }
 
@@ -278,6 +189,9 @@ func TestTheVersionsRouteNeedsALoginAndAnswersAViewer(t *testing.T) {
 
 	rec := e.a.do("GET", "/api/apps/1/versions", e.viewer, nil)
 	want(t, rec, http.StatusOK)
+	if strings.Contains(rec.Body.String(), `"trail"`) {
+		t.Fatalf("unexpected trail field in versions response: %s", rec.Body.String())
+	}
 	var got struct {
 		LatestRelease string `json:"latest_release"`
 		Environments  []struct {
@@ -288,18 +202,8 @@ func TestTheVersionsRouteNeedsALoginAndAnswersAViewer(t *testing.T) {
 			RunURL    string `json:"run_url"`
 			Behind    *int   `json:"behind"`
 		} `json:"environments"`
-		UnknownDeploys int `json:"unknown_deploys"`
-		Trail          []struct {
-			SHA   string `json:"sha"`
-			Short string `json:"short"`
-			URL   string `json:"url"`
-			Steps []struct {
-				Label      string `json:"label"`
-				Conclusion string `json:"conclusion"`
-				RunURL     string `json:"run_url"`
-			} `json:"steps"`
-		} `json:"trail"`
-		ReleasesError string `json:"releases_error"`
+		UnknownDeploys int    `json:"unknown_deploys"`
+		ReleasesError  string `json:"releases_error"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("answer: %s (%v)", rec.Body.String(), err)
@@ -315,16 +219,6 @@ func TestTheVersionsRouteNeedsALoginAndAnswersAViewer(t *testing.T) {
 	if staging.Name != "staging" || staging.Version != "v1.0.1" || staging.Behind == nil || *staging.Behind != 0 ||
 		staging.Short != hexSHA(1)[:7] || staging.CommitURL != "https://github.com/octo/shop/commit/"+hexSHA(1) {
 		t.Errorf("staging: %+v", staging)
-	}
-	if len(got.Trail) != 2 || got.Trail[0].SHA != hexSHA(1) || got.Trail[1].SHA != hexSHA(2) {
-		t.Fatalf("trail: %s", rec.Body.String())
-	}
-	if len(got.Trail[0].Steps) != 3 || got.Trail[0].Steps[0].Label != "Test" || got.Trail[0].Steps[1].Label != "deploy staging" ||
-		got.Trail[0].Steps[2].Label != "deploy production" || got.Trail[0].Steps[2].RunURL != "https://github.com/octo/shop/actions/runs/13" {
-		t.Errorf("first row: %+v", got.Trail[0])
-	}
-	if len(got.Trail[1].Steps) != 1 || got.Trail[1].Steps[0].Label != "deploy (unknown environment)" {
-		t.Errorf("second row: %+v", got.Trail[1])
 	}
 
 	// A run list GitHub cannot give is a 502 here, the way the App page does it.

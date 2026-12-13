@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 const (

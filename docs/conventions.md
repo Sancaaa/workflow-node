@@ -31,10 +31,10 @@ on:
         description: Version to deploy, such as v1.0.4
         type: string
         required: true
-      # Added by factory-node on every press. Optional, so the workflow can still
+      # Added by workflow-node on every press. Optional, so the workflow can still
       # be started by hand from the GitHub page, leaving it empty.
       request_id:
-        description: Set by factory-node so it can find this run. Leave empty.
+        description: Set by workflow-node so it can find this run. Leave empty.
         type: string
         required: false
         default: ""
@@ -172,9 +172,9 @@ on:
         description: Version to release, such as v1.0.1
         type: string
         required: true
-      # Added by factory-node on every press (see the top of this file).
+      # Added by workflow-node on every press (see the top of this file).
       request_id:
-        description: Set by factory-node so it can find this run. Leave empty.
+        description: Set by workflow-node so it can find this run. Leave empty.
         type: string
         required: false
         default: ""

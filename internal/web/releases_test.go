@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // The card shows the newest published release without its notes; the App page

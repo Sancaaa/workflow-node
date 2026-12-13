@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 // The Users page. Every handler here is behind ActionManageUsers, so only an

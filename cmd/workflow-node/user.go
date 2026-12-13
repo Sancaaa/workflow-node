@@ -9,12 +9,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"factory-node/internal/store"
+	"workflow-node/internal/store"
 )
 
 const userUsage = `usage:
-  factory-node user create --admin [-data DIR] NAME
-  factory-node user totp-reset [-data DIR] NAME`
+  workflow-node user create --admin [-data DIR] NAME
+  workflow-node user totp-reset [-data DIR] NAME`
 
 // userCommand handles local account administration: creating the first admin
 // (`user create --admin NAME`) and resetting a locked-out user's authenticator
@@ -40,7 +40,7 @@ func userCreate(args []string) error {
 	flags.Parse(args) // ExitOnError: a bad flag prints the usage and stops
 
 	if flags.NArg() != 1 {
-		return errors.New("give the user name once, after the flags: factory-node user create --admin NAME")
+		return errors.New("give the user name once, after the flags: workflow-node user create --admin NAME")
 	}
 	if !*admin {
 		return errors.New("--admin is required: this command only makes the first admin, and the Users page makes everybody else")
@@ -50,7 +50,7 @@ func userCreate(args []string) error {
 	// service (its own user) cannot write: SQLite creates the -wal and -shm files
 	// with the owner of the process that opens it first.
 	if os.Geteuid() == 0 {
-		return errors.New("do not run this as root. Run it as the service's user:\n  sudo -u " + serviceUser + " factory-node user create --admin " + flags.Arg(0))
+		return errors.New("do not run this as root. Run it as the service's user:\n  sudo -u " + serviceUser + " workflow-node user create --admin " + flags.Arg(0))
 	}
 
 	warning, err := store.PrepareDir(*dataDir)
@@ -85,13 +85,13 @@ func userTOTPReset(args []string) error {
 		return err
 	}
 	if flags.NArg() != 1 {
-		return errors.New("give the user name once, after the flags: factory-node user totp-reset [-data DIR] NAME")
+		return errors.New("give the user name once, after the flags: workflow-node user totp-reset [-data DIR] NAME")
 	}
 
 	// Same non-root safety check as user create: SQLite -wal/-shm files must stay
 	// owned by the service user.
 	if os.Geteuid() == 0 {
-		return errors.New("do not run this as root. Run it as the service's user:\n  sudo -u " + serviceUser + " factory-node user totp-reset " + flags.Arg(0))
+		return errors.New("do not run this as root. Run it as the service's user:\n  sudo -u " + serviceUser + " workflow-node user totp-reset " + flags.Arg(0))
 	}
 
 	dbPath := filepath.Join(*dataDir, store.DBFile)

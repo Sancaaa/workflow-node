@@ -4,8 +4,8 @@ import (
 	"log/slog"
 	"sync"
 
-	"factory-node/internal/github"
-	"factory-node/internal/store"
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
 )
 
 // Why a run failed, on the card, the App page and a button's last press (FN7).

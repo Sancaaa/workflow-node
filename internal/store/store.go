@@ -16,7 +16,7 @@ import (
 )
 
 // DBFile is the database's name inside the data directory.
-const DBFile = "factory-node.db"
+const DBFile = "workflow-node.db"
 
 // PrepareDir makes sure the data directory exists and is private. Later it
 // holds the GitHub token files, so nobody but its owner may read it.

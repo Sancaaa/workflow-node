@@ -1,0 +1,373 @@
+package web
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/goccy/go-yaml"
+
+	"workflow-node/internal/github"
+	"workflow-node/internal/store"
+)
+
+// Declarative Config-as-Code (workflow-node.yaml) export and import
+// (FN15, OD-61). Strictly excludes tokens, private keys, webhook secrets,
+// password hashes, and TOTP secrets. Admin-only (ActionManageGitHub).
+
+const maxConfigYAMLBody = 512 << 10
+
+type ConfigButtonInput struct {
+	Name    string `yaml:"name"`
+	Value   string `yaml:"value,omitempty"`
+	Ask     bool   `yaml:"ask,omitempty"`
+	Label   string `yaml:"label,omitempty"`
+	Pattern string `yaml:"pattern,omitempty"`
+}
+
+type ConfigButton struct {
+	Label         string              `yaml:"label"`
+	Workflow      string              `yaml:"workflow"`
+	Ref           string              `yaml:"ref"`
+	EnvScope      string              `yaml:"env_scope,omitempty"`
+	Role          string              `yaml:"role"`
+	StrongConfirm bool                `yaml:"strong_confirm,omitempty"`
+	Gated         bool                `yaml:"gated,omitempty"`
+	Position      int                 `yaml:"position,omitempty"`
+	Inputs        []ConfigButtonInput `yaml:"inputs,omitempty"`
+}
+
+type ConfigApp struct {
+	Name     string         `yaml:"name"`
+	Owner    string         `yaml:"owner"`
+	Repo     string         `yaml:"repo"`
+	Position int            `yaml:"position"`
+	Buttons  []ConfigButton `yaml:"buttons,omitempty"`
+}
+
+type ConfigUserAppRole struct {
+	Username string `yaml:"username"`
+	AppName  string `yaml:"app_name"`
+	EnvScope string `yaml:"env_scope"`
+	Role     string `yaml:"role"`
+}
+
+type ConfigOpenBaoMapping struct {
+	Mount      string   `yaml:"mount"`
+	Path       string   `yaml:"path"`
+	Key        string   `yaml:"key"`
+	TargetType string   `yaml:"target_type"`
+	TargetName string   `yaml:"target_name"`
+	Apps       []string `yaml:"apps"`
+}
+
+type WorkflowNodeConfig struct {
+	APIVersion      int                    `yaml:"api_version"`
+	Apps            []ConfigApp            `yaml:"apps"`
+	UserAppRoles    []ConfigUserAppRole    `yaml:"user_app_roles,omitempty"`
+	OpenBaoMappings []ConfigOpenBaoMapping `yaml:"openbao_mappings,omitempty"`
+}
+
+func (s *Server) exportConfigYAML(w http.ResponseWriter, r *http.Request, me store.User) {
+	apps, err := store.ListApps(s.db)
+	if err != nil {
+		serverError(w, "list apps for export", err)
+		return
+	}
+	cfgApps := make([]ConfigApp, 0, len(apps))
+	appByID := make(map[int64]store.App, len(apps))
+	for _, a := range apps {
+		appByID[a.ID] = a
+		btns, berr := store.ListButtons(s.db, a.ID)
+		if berr != nil {
+			serverError(w, "list buttons for export", berr)
+			return
+		}
+		cfgBtns := make([]ConfigButton, 0, len(btns))
+		for _, b := range btns {
+			ins := make([]ConfigButtonInput, 0, len(b.Inputs))
+			for _, in := range b.Inputs {
+				ins = append(ins, ConfigButtonInput{
+					Name:    in.Name,
+					Value:   in.Value,
+					Ask:     in.Ask,
+					Label:   in.Label,
+					Pattern: in.Pattern,
+				})
+			}
+			cfgBtns = append(cfgBtns, ConfigButton{
+				Label:         b.Label,
+				Workflow:      b.Workflow,
+				Ref:           b.Ref,
+				EnvScope:      b.EnvScope,
+				Role:          b.Role,
+				StrongConfirm: b.StrongConfirm,
+				Gated:         b.Gated,
+				Position:      b.Position,
+				Inputs:        ins,
+			})
+		}
+		cfgApps = append(cfgApps, ConfigApp{
+			Name:     a.Name,
+			Owner:    a.Owner,
+			Repo:     a.Repo,
+			Position: a.Position,
+			Buttons:  cfgBtns,
+		})
+	}
+
+	roles, err := store.ListUserAppRoles(s.db)
+	if err != nil {
+		serverError(w, "list RBAC roles for export", err)
+		return
+	}
+	cfgRoles := make([]ConfigUserAppRole, 0, len(roles))
+	for _, rl := range roles {
+		appName := rl.AppName
+		if a, ok := appByID[rl.AppID]; ok {
+			appName = a.Name
+		}
+		if rl.Username == "" || appName == "" {
+			continue
+		}
+		cfgRoles = append(cfgRoles, ConfigUserAppRole{
+			Username: rl.Username,
+			AppName:  appName,
+			EnvScope: rl.EnvScope,
+			Role:     rl.Role,
+		})
+	}
+
+	mappings, err := store.ListOpenBaoMappings(s.db)
+	if err != nil {
+		serverError(w, "list OpenBao mappings for export", err)
+		return
+	}
+	cfgMaps := make([]ConfigOpenBaoMapping, 0, len(mappings))
+	for _, m := range mappings {
+		targetApps := make([]string, 0, len(m.Targets))
+		for _, t := range m.Targets {
+			targetApps = append(targetApps, t.AppName)
+		}
+		cfgMaps = append(cfgMaps, ConfigOpenBaoMapping{
+			Mount:      m.Mount,
+			Path:       m.Path,
+			Key:        m.Key,
+			TargetType: m.TargetType,
+			TargetName: m.TargetName,
+			Apps:       targetApps,
+		})
+	}
+
+	doc := WorkflowNodeConfig{
+		APIVersion:      1,
+		Apps:            cfgApps,
+		UserAppRoles:    cfgRoles,
+		OpenBaoMappings: cfgMaps,
+	}
+	raw, err := yaml.MarshalWithOptions(&doc, yaml.Indent(2))
+	if err != nil {
+		serverError(w, "marshal workflow-node.yaml", err)
+		return
+	}
+	out := "# Generated by workflow-node | Zero secrets or credentials exported\n" + string(raw)
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="workflow-node.yaml"`)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(out))
+}
+
+func (s *Server) importConfigYAML(w http.ResponseWriter, r *http.Request, me store.User) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxConfigYAMLBody)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Could not read workflow-node.yaml payload (max 512 KB).")
+		return
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		writeError(w, http.StatusBadRequest, "YAML configuration body is empty.")
+		return
+	}
+
+	var doc WorkflowNodeConfig
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "Invalid YAML configuration: "+err.Error())
+		return
+	}
+	if doc.APIVersion != 1 {
+		writeError(w, http.StatusBadRequest, "api_version must be 1.")
+		return
+	}
+
+	existingApps, err := store.ListApps(s.db)
+	if err != nil {
+		serverError(w, "list apps before import", err)
+		return
+	}
+	appByRepo := map[string]store.App{}
+	appByName := map[string]store.App{}
+	for _, a := range existingApps {
+		appByRepo[strings.ToLower(a.Owner+"/"+a.Repo)] = a
+		appByName[strings.ToLower(a.Name)] = a
+	}
+
+	appsUpserted := 0
+	buttonsUpserted := 0
+	rolesSet := 0
+	mappingsCreated := 0
+	warnings := []string{}
+
+	for _, ca := range doc.Apps {
+		owner := strings.TrimSpace(ca.Owner)
+		repo := strings.TrimSpace(ca.Repo)
+		if !github.ValidLogin(owner) || !github.ValidRepo(repo) {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid repository %q/%q in apps.", owner, repo))
+			return
+		}
+		name, err := store.CleanAppName(ca.Name)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if _, accErr := store.CreateAccount(s.db, owner); accErr != nil && !errors.Is(accErr, store.ErrAccountTaken) {
+			serverError(w, "ensure GitHub account during import", accErr)
+			return
+		}
+
+		repoKey := strings.ToLower(owner + "/" + repo)
+		app, found := appByRepo[repoKey]
+		if !found {
+			app, err = store.CreateApp(s.db, name, owner, repo, ca.Position)
+			if err != nil {
+				serverError(w, "create app during import", err)
+				return
+			}
+		} else {
+			if err := store.UpdateApp(s.db, app.ID, name, ca.Position); err != nil {
+				serverError(w, "update app during import", err)
+				return
+			}
+			app.Name = name
+			app.Position = ca.Position
+		}
+		appByRepo[repoKey] = app
+		appByName[strings.ToLower(app.Name)] = app
+		appsUpserted++
+
+		existingBtns, _ := store.ListButtons(s.db, app.ID)
+		btnByLabel := map[string]store.Button{}
+		for _, eb := range existingBtns {
+			btnByLabel[strings.ToLower(eb.Label)] = eb
+		}
+		for _, cb := range ca.Buttons {
+			ins := make([]store.Input, 0, len(cb.Inputs))
+			for _, ci := range cb.Inputs {
+				ins = append(ins, store.Input{
+					Name:    ci.Name,
+					Value:   ci.Value,
+					Ask:     ci.Ask,
+					Label:   ci.Label,
+					Pattern: ci.Pattern,
+				})
+			}
+			b := store.Button{
+				AppID:         app.ID,
+				Label:         cb.Label,
+				Workflow:      cb.Workflow,
+				Ref:           cb.Ref,
+				EnvScope:      cb.EnvScope,
+				Role:          cb.Role,
+				StrongConfirm: cb.StrongConfirm,
+				Gated:         cb.Gated,
+				Position:      cb.Position,
+				Inputs:        ins,
+			}
+			if old, exists := btnByLabel[strings.ToLower(strings.TrimSpace(cb.Label))]; exists {
+				b.ID = old.ID
+				if uerr := store.UpdateButton(s.db, b); uerr != nil {
+					writeError(w, http.StatusBadRequest, fmt.Sprintf("Button %q on %s: %s", cb.Label, app.Name, uerr.Error()))
+					return
+				}
+			} else {
+				if _, cerr := store.CreateButton(s.db, b); cerr != nil {
+					writeError(w, http.StatusBadRequest, fmt.Sprintf("Button %q on %s: %s", cb.Label, app.Name, cerr.Error()))
+					return
+				}
+			}
+			buttonsUpserted++
+		}
+	}
+
+	users, err := store.ListUsers(s.db)
+	if err != nil {
+		serverError(w, "list users for config import", err)
+		return
+	}
+	userByName := map[string]store.User{}
+	for _, u := range users {
+		userByName[strings.ToLower(u.Username)] = u
+	}
+
+	for _, cr := range doc.UserAppRoles {
+		u, uok := userByName[strings.ToLower(strings.TrimSpace(cr.Username))]
+		if !uok {
+			warnings = append(warnings, fmt.Sprintf("Skipped RBAC role for unknown user %q.", cr.Username))
+			continue
+		}
+		a, aok := appByName[strings.ToLower(strings.TrimSpace(cr.AppName))]
+		if !aok {
+			warnings = append(warnings, fmt.Sprintf("Skipped RBAC role for unknown app %q.", cr.AppName))
+			continue
+		}
+		if _, rerr := store.SetUserAppRole(s.db, u.ID, a.ID, cr.EnvScope, cr.Role); rerr != nil {
+			writeError(w, http.StatusBadRequest, rerr.Error())
+			return
+		}
+		rolesSet++
+	}
+
+	for _, cm := range doc.OpenBaoMappings {
+		targetIDs := make([]int64, 0, len(cm.Apps))
+		for _, an := range cm.Apps {
+			a, aok := appByName[strings.ToLower(strings.TrimSpace(an))]
+			if !aok {
+				warnings = append(warnings, fmt.Sprintf("OpenBao mapping %s/%s: unknown app %q skipped.", cm.Path, cm.Key, an))
+				continue
+			}
+			targetIDs = append(targetIDs, a.ID)
+		}
+		if len(targetIDs) == 0 {
+			continue
+		}
+		_, merr := store.CreateOpenBaoMapping(s.db, store.OpenBaoMapping{
+			Mount:      cm.Mount,
+			Path:       cm.Path,
+			Key:        cm.Key,
+			TargetType: cm.TargetType,
+			TargetName: cm.TargetName,
+		}, targetIDs)
+		if errors.Is(merr, store.ErrDuplicateMapping) {
+			continue
+		}
+		if merr != nil {
+			writeError(w, http.StatusBadRequest, merr.Error())
+			return
+		}
+		mappingsCreated++
+	}
+
+	summary := fmt.Sprintf("apps=%d buttons=%d roles=%d openbao_mappings=%d", appsUpserted, buttonsUpserted, rolesSet, mappingsCreated)
+	s.record(r, me, "config.import", "workflow-node.yaml", store.ResultOK, summary)
+	s.broadcastSSE("update", map[string]any{"type": "config_import"})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"apps_upserted":     appsUpserted,
+		"buttons_upserted":  buttonsUpserted,
+		"roles_set":         rolesSet,
+		"mappings_created":  mappingsCreated,
+		"warnings":          warnings,
+	})
+}
