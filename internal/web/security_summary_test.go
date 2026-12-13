@@ -47,10 +47,10 @@ func (f *secFake) api(w http.ResponseWriter, r *http.Request) {
 		}
 		id, ok := f.lists[key]
 		if !ok {
-			w.Write([]byte(`{"total_count":0,"artifacts":[]}`))
+			_, _ = w.Write([]byte(`{"total_count":0,"artifacts":[]}`))
 			return
 		}
-		fmt.Fprintf(w, `{"total_count":1,"artifacts":[{"id":%d,"name":"x","size_in_bytes":%d,"expired":false,`+
+		_, _ = fmt.Fprintf(w, `{"total_count":1,"artifacts":[{"id":%d,"name":"x","size_in_bytes":%d,"expired":false,`+
 			`"created_at":"2026-12-13T02:00:00Z","workflow_run":{"head_branch":"main"}}]}`, id, len(f.zips[id]))
 		return
 	}
@@ -71,7 +71,7 @@ func (f *secFake) storage(w http.ResponseWriter, r *http.Request) {
 	}
 	body := f.zips[id]
 	f.mu.Unlock()
-	w.Write(body)
+	_, _ = w.Write(body)
 }
 
 // add gives repo (such as "shop") an artifact for tool, whose zip holds text as

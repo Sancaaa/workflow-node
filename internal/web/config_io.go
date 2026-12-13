@@ -364,10 +364,10 @@ func (s *Server) importConfigYAML(w http.ResponseWriter, r *http.Request, me sto
 	s.broadcastSSE("update", map[string]any{"type": "config_import"})
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"apps_upserted":     appsUpserted,
-		"buttons_upserted":  buttonsUpserted,
-		"roles_set":         rolesSet,
-		"mappings_created":  mappingsCreated,
-		"warnings":          warnings,
+		"apps_upserted":    appsUpserted,
+		"buttons_upserted": buttonsUpserted,
+		"roles_set":        rolesSet,
+		"mappings_created": mappingsCreated,
+		"warnings":         warnings,
 	})
 }

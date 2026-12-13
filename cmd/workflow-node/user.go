@@ -64,7 +64,7 @@ func userCreate(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	password, err := askNewPassword()
 	if err != nil {
@@ -105,7 +105,7 @@ func userTOTPReset(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	name := store.NormalizeUsername(flags.Arg(0))
 	u, _, err := store.FindForLogin(db, name)

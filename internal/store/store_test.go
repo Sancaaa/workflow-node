@@ -67,7 +67,7 @@ func TestMigrationsRunOnceAndAnOldDatabaseCatchesUp(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO sample (name) VALUES ('kept')`); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	// Opened again: nothing runs again, the row is still there.
 	db, err = OpenDB(path)
@@ -78,7 +78,7 @@ func TestMigrationsRunOnceAndAnOldDatabaseCatchesUp(t *testing.T) {
 	if err := db.QueryRow(`SELECT name FROM sample`).Scan(&name); err != nil || name != "kept" {
 		t.Fatalf("after the second open: name=%q err=%v", name, err)
 	}
-	db.Close()
+	_ = db.Close()
 
 	// A new release adds a migration: the old database gets just that one.
 	migrations = append(migrations, `CREATE TABLE other (id INTEGER PRIMARY KEY)`)
@@ -101,7 +101,7 @@ func TestFailedMigrationIsNotRecorded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), DBFile)
 
 	if db, err := OpenDB(path); err == nil {
-		db.Close()
+		_ = db.Close()
 		t.Fatal("a broken migration was accepted")
 	} else if !strings.Contains(err.Error(), "migration 2") {
 		t.Errorf("the error does not say which migration failed: %v", err)

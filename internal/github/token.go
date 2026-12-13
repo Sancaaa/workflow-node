@@ -124,7 +124,7 @@ func (c *Client) loadToken(account string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- path built from SecretsDir and validated login
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", &Error{Message: ErrNoToken.Error()}
 	}

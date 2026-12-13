@@ -178,7 +178,7 @@ func BuiltInTemplates() []TemplateSpec {
 								With: map[string]string{
 									"registry": "{{param.registry}}",
 									"username": "${{ github.actor }}",
-									"password": "${{ secrets.GITHUB_TOKEN }}",
+									"password": "${{ secrets.GITHUB_TOKEN }}", // #nosec G101 -- GitHub Actions expression placeholder, not a credential
 								},
 							},
 							{

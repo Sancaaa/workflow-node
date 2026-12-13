@@ -100,7 +100,7 @@ func RolesForUser(db *sql.DB, userID int64) ([]UserAppRole, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read user app roles: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := []UserAppRole{}
 	for rows.Next() {
@@ -124,7 +124,7 @@ func ListUserAppRoles(db *sql.DB) ([]UserAppRole, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list user app roles: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := []UserAppRole{}
 	for rows.Next() {
@@ -146,7 +146,7 @@ func ListScopedUserIDs(db *sql.DB) ([]int64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list scoped users: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := []int64{}
 	for rows.Next() {
@@ -181,7 +181,7 @@ func SetUserAppRole(db *sql.DB, userID, appID int64, envScope, role string) (Use
 	if err != nil {
 		return UserAppRole{}, fmt.Errorf("begin role grant: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	_, err = tx.Exec(
 		`INSERT INTO user_app_roles (user_id, app_id, env_scope, role, created_at)
@@ -233,7 +233,7 @@ func DeleteUserAppRole(db *sql.DB, id int64) error {
 	if err != nil {
 		return fmt.Errorf("begin delete role: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`DELETE FROM user_app_roles WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("delete user app role: %w", err)
@@ -257,7 +257,7 @@ func ClearUserScope(db *sql.DB, userID int64) error {
 	if err != nil {
 		return fmt.Errorf("begin clear user scope: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(`DELETE FROM user_app_roles WHERE user_id = ?`, userID); err != nil {
 		return fmt.Errorf("clear user app roles: %w", err)
@@ -274,7 +274,7 @@ func GetFreeze(db *sql.DB) (FreezeState, error) {
 	if err != nil {
 		return FreezeState{}, fmt.Errorf("read freeze settings: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var st FreezeState
 	for rows.Next() {
@@ -302,7 +302,7 @@ func SetFreeze(db *sql.DB, enabled bool, reason, by string, at int64) error {
 	if err != nil {
 		return fmt.Errorf("begin freeze update: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	val := "false"
 	if enabled {

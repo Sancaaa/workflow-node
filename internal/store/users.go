@@ -166,7 +166,7 @@ func ListUsers(db *sql.DB) ([]User, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	users := []User{}
 	for rows.Next() {

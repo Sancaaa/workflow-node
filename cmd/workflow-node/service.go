@@ -298,7 +298,7 @@ func migrateLegacyDataDir(oldDir, newDir string) (bool, error) {
 	if err := os.Rename(oldDir, newDir); err != nil {
 		return false, fmt.Errorf("move %s to %s: %w", oldDir, newDir, err)
 	}
-	if err := os.Chmod(newDir, 0o700); err != nil {
+	if err := os.Chmod(newDir, 0o700); err != nil { // #nosec G302 -- service data directory requires 0700 traverse bit
 		return true, fmt.Errorf("set %s to 0700: %w", newDir, err)
 	}
 	return true, nil
@@ -417,14 +417,14 @@ func installBinary(src, dst string) error {
 		return nil
 	}
 
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- src comes from os.Executable + EvalSymlinks
 	if err != nil {
 		return fmt.Errorf("read %s: %w", src, err)
 	}
 	defer func() { _ = in.Close() }()
 
 	tmp := dst + ".new"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755) // #nosec G302 -- installing executable binary requires 0755
 	if err != nil {
 		return fmt.Errorf("write %s: %w", tmp, err)
 	}

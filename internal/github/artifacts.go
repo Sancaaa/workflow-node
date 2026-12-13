@@ -121,7 +121,7 @@ func (c *Client) artifactLocation(account, owner, repo string, id int64) (string
 	if err != nil {
 		return "", &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	c.noteHeaders(account, resp)
 
@@ -161,7 +161,7 @@ func (c *Client) fetchStorage(location string) ([]byte, error) {
 		// The text of err holds the address, so it is left out.
 		return nil, &Error{Message: "GitHub's artifact storage could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, &Error{Status: resp.StatusCode, Message: fmt.Sprintf("GitHub's artifact storage answered with an error (HTTP %d).", resp.StatusCode)}
 	}

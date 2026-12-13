@@ -114,7 +114,7 @@ func ListWorkflowTemplates(db *sql.DB) ([]WorkflowTemplateRecord, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list workflow templates: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := []WorkflowTemplateRecord{}
 	for rows.Next() {

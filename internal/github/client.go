@@ -177,7 +177,7 @@ func (c *Client) GetFresh(account, path string, maxAge time.Duration) ([]byte, e
 		// person cannot act on it.
 		return nil, &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	c.noteHeaders(account, resp)
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -295,7 +295,7 @@ func (c *Client) doJSONResponse(method, account, path string, payload any, want 
 	if err != nil {
 		return nil, &Error{Message: "GitHub could not be reached (a network error or a timeout)."}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	c.noteHeaders(account, resp)
 	if resp.StatusCode == http.StatusUnauthorized {

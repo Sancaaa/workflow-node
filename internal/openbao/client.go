@@ -28,11 +28,11 @@ const (
 )
 
 var (
-	ErrNotConfigured      = errors.New("OpenBao address or credentials are not configured.")
-	ErrInvalidAddress     = errors.New("OpenBao address must use https:// (or http:// on loopback only) with no path query or credentials.")
-	ErrInvalidCred        = errors.New("OpenBao credential cannot be empty, longer than 1000 chars, or contain control characters.")
-	ErrInvalidPath        = errors.New("OpenBao mount and path must be non-empty relative segments without '..'.")
-	ErrSecretKeyMissing   = errors.New("That key was not found in the OpenBao secret.")
+	ErrNotConfigured    = errors.New("OpenBao address or credentials are not configured.")
+	ErrInvalidAddress   = errors.New("OpenBao address must use https:// (or http:// on loopback only) with no path query or credentials.")
+	ErrInvalidCred      = errors.New("OpenBao credential cannot be empty, longer than 1000 chars, or contain control characters.")
+	ErrInvalidPath      = errors.New("OpenBao mount and path must be non-empty relative segments without '..'.")
+	ErrSecretKeyMissing = errors.New("That key was not found in the OpenBao secret.")
 )
 
 type Config struct {
