@@ -9,7 +9,7 @@ require (
 	github.com/goccy/go-yaml v1.19.1
 	github.com/rhysd/actionlint v1.7.12
 	golang.org/x/crypto v0.59.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
