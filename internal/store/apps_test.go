@@ -7,6 +7,7 @@ import (
 )
 
 func TestAccountsAreUniqueIgnoringCaseAndKeptWhileAnAppUsesThem(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	a, err := CreateAccount(db, "Octo-Cat")
@@ -54,6 +55,7 @@ func TestAccountsAreUniqueIgnoringCaseAndKeptWhileAnAppUsesThem(t *testing.T) {
 }
 
 func TestAppsAreOrderedByPositionAndMayShareARepository(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	second, err := CreateApp(db, "second", "octo", "shared", 2)

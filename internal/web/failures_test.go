@@ -42,6 +42,7 @@ func (e *buttonEnv) failureOverview() failureOverview {
 }
 
 func TestAFailedRunOnTheOverviewGetsItsJobsAndErrorLine(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	e.fake.mu.Lock()
 	e.fake.failRun2 = true
@@ -82,6 +83,7 @@ func TestAFailedRunOnTheOverviewGetsItsJobsAndErrorLine(t *testing.T) {
 }
 
 func TestASuccessfulRunMakesNoCallForJobsOrAnnotations(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 
 	card := e.failureOverview().Apps[0]
@@ -99,6 +101,7 @@ func TestASuccessfulRunMakesNoCallForJobsOrAnnotations(t *testing.T) {
 }
 
 func TestAFailingJobsCallPutsTheErrorOnTheRunAndNotOnTheCard(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	e.fake.mu.Lock()
 	e.fake.failRun2, e.fake.jobsStatus = true, http.StatusInternalServerError
@@ -123,6 +126,7 @@ func TestAFailingJobsCallPutsTheErrorOnTheRunAndNotOnTheCard(t *testing.T) {
 }
 
 func TestAnAppPageRunThatFailedHasItsFailure(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 
 	rec := e.a.do("GET", "/api/apps/1/runs", e.viewer, nil)

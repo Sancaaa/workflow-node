@@ -12,6 +12,7 @@ import (
 )
 
 func TestCheckListen(t *testing.T) {
+	t.Parallel()
 	good := map[string]bool{ // address → is it this machine's own
 		"127.0.0.1:8100": true,
 		"localhost:8100": true,
@@ -37,6 +38,7 @@ func TestCheckListen(t *testing.T) {
 
 // The unit is the part of the installer that decides who the service runs as.
 func TestUnitFileRunsAsItsOwnUser(t *testing.T) {
+	t.Parallel()
 	unit := unitFile("/usr/local/bin/workflow-node", "127.0.0.1:8100")
 
 	for _, want := range []string{
@@ -61,6 +63,7 @@ func TestUnitFileRunsAsItsOwnUser(t *testing.T) {
 }
 
 func TestLegacyDataAndDBMigrationIsIdempotent(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	oldDir := filepath.Join(root, "factory-node")
 	newDir := filepath.Join(root, "workflow-node")
@@ -119,6 +122,7 @@ func TestLegacyDataAndDBMigrationIsIdempotent(t *testing.T) {
 }
 
 func TestLegacyMigrationRefusesToClobberExistingData(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	oldDir := filepath.Join(root, "factory-node")
 	newDir := filepath.Join(root, "workflow-node")

@@ -16,6 +16,7 @@ import (
 )
 
 func TestRepoSecretsReadsNamesAndDatesAndNothingElse(t *testing.T) {
+	t.Parallel()
 	// A "value" field never comes from GitHub, but if it did, it must not get anywhere.
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"total_count":2,"secrets":[
@@ -54,6 +55,7 @@ func TestRepoSecretsReadsNamesAndDatesAndNothingElse(t *testing.T) {
 }
 
 func TestRepoSecretsPassesTheTotalThroughWhenThereAreMoreThanAreShown(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"total_count":250,"secrets":[{"name":"A","updated_at":"2026-06-01T00:00:00Z"}]}`))
 	})
@@ -66,6 +68,7 @@ func TestRepoSecretsPassesTheTotalThroughWhenThereAreMoreThanAreShown(t *testing
 }
 
 func TestRepoSecretsTurnsA403IntoTheHintAndKeepsOtherFailures(t *testing.T) {
+	t.Parallel()
 	status := http.StatusForbidden
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
@@ -90,6 +93,7 @@ func TestRepoSecretsTurnsA403IntoTheHintAndKeepsOtherFailures(t *testing.T) {
 }
 
 func TestRepoSecretsRefusesABadDateWithoutPanicking(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"total_count":1,"secrets":[{"name":"A","updated_at":"yesterday"}]}`))
 	})
@@ -101,6 +105,7 @@ func TestRepoSecretsRefusesABadDateWithoutPanicking(t *testing.T) {
 }
 
 func TestPutSecretsDependabotAndVariablesWithNaClBox(t *testing.T) {
+	t.Parallel()
 	pub, priv, err := box.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)

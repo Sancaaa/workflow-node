@@ -15,6 +15,7 @@ import (
 )
 
 func TestRunCancelRerunAndBoundedFailedLogs(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	canceled := []string{}
 	reran := []string{}
@@ -130,6 +131,7 @@ func TestRunCancelRerunAndBoundedFailedLogs(t *testing.T) {
 }
 
 func TestFailureInboxAndBulkRerunAcrossRepos(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	reran := map[string]bool{}
 
@@ -212,6 +214,7 @@ func TestFailureInboxAndBulkRerunAcrossRepos(t *testing.T) {
 }
 
 func TestEnvMatrixCommitsAheadAndQuickRollback(t *testing.T) {
+	t.Parallel()
 	prodSHA := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	var mu sync.Mutex
 	dispatched := []map[string]any{}
@@ -336,6 +339,7 @@ func TestEnvMatrixCommitsAheadAndQuickRollback(t *testing.T) {
 }
 
 func TestConfigAsCodeYAMLExportAndFreshDBImport(t *testing.T) {
+	t.Parallel()
 	src := newTestApp(t)
 	_, srcAdmin := src.user("ada", store.RoleAdmin)
 	srcOtto, _ := src.user("otto", store.RoleOperator)

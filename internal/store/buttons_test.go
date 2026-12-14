@@ -16,6 +16,7 @@ func validButton(appID int64) Button {
 }
 
 func TestButtonInputsAreValidated(t *testing.T) {
+	t.Parallel()
 	nine := make([]Input, 9)
 	for i := range nine {
 		nine[i] = Input{Name: "n" + string(rune('a'+i)), Value: "x"}
@@ -56,6 +57,7 @@ func TestButtonInputsAreValidated(t *testing.T) {
 }
 
 func TestAnAskedValueMustMatchTheWholePattern(t *testing.T) {
+	t.Parallel()
 	version := Input{Name: "version", Ask: true, Pattern: `v?[0-9]+\.[0-9]+\.[0-9]+`}
 	for _, ok := range []string{"1.2.3", "v1.2.3", "v10.20.30"} {
 		if err := version.Check(ok); err != nil {
@@ -80,6 +82,7 @@ func TestAnAskedValueMustMatchTheWholePattern(t *testing.T) {
 }
 
 func TestRefsAndWorkflowFilesAreChecked(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"main", "release/1.2", "v1.2.3", "feature_x-1"} {
 		if _, err := CleanRef(ok); err != nil {
 			t.Errorf("ref %q refused: %v", ok, err)
@@ -103,6 +106,7 @@ func TestRefsAndWorkflowFilesAreChecked(t *testing.T) {
 }
 
 func TestButtonsRoundTripAndAreRemovedWithTheirApp(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 	app, err := CreateApp(db, "Shop", "octo", "shop", 1)
 	if err != nil {
@@ -173,6 +177,7 @@ func TestButtonsRoundTripAndAreRemovedWithTheirApp(t *testing.T) {
 }
 
 func TestADispatchIsRefusedWhileTheButtonsPreviousOneIsBeingFollowed(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 	press := func(buttonID, at, since int64) (Dispatch, error) {
 		return CreateDispatchUnlessBusy(db, Dispatch{ButtonID: buttonID, AppID: 1, UserID: 1, Username: "otto", RequestID: "r", Ref: "main", Inputs: map[string]string{}, CreatedAt: at}, since)
@@ -211,6 +216,7 @@ func TestADispatchIsRefusedWhileTheButtonsPreviousOneIsBeingFollowed(t *testing.
 }
 
 func TestLeftoverDispatchesAreExpired(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 	for _, at := range []int64{100, 200} {
 		if _, err := CreateDispatchUnlessBusy(db, Dispatch{ButtonID: at, AppID: 1, UserID: 1, Username: "otto", RequestID: "r", Ref: "main", Inputs: map[string]string{}, CreatedAt: at}, 0); err != nil {

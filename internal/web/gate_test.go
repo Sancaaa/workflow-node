@@ -95,6 +95,7 @@ func (e *buttonEnv) noTrace(buttonID int) {
 
 // "A gated Deploy production is refused while the summary is 9 days old."
 func TestAGatedPressIsRefusedWhenTheSummaryIsStale(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", staleScan))
 	production := e.button(gatedProduction())
@@ -112,6 +113,7 @@ func TestAGatedPressIsRefusedWhenTheSummaryIsStale(t *testing.T) {
 }
 
 func TestAGatedPressIsRefusedOnCriticalFindings(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "trivy-fs", 1, strings.Replace(cleanSummary("trivy-fs", freshScan), `"critical":0`, `"critical":2`, 1))
 	production := e.button(gatedProduction())
@@ -124,6 +126,7 @@ func TestAGatedPressIsRefusedOnCriticalFindings(t *testing.T) {
 }
 
 func TestAGatedPressIsRefusedWhenThereIsNoSummary(t *testing.T) {
+	t.Parallel()
 	e, _, _ := newGateEnv(t)
 	production := e.button(gatedProduction())
 
@@ -137,6 +140,7 @@ func TestAGatedPressIsRefusedWhenThereIsNoSummary(t *testing.T) {
 // A tool without an artifact is not a problem by itself: only "no summary at all" is.
 // A fresh clean summary of one tool is enough, and the press goes through.
 func TestACleanFreshSummaryLetsAGatedPressThrough(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", freshScan))
 	production := e.button(gatedProduction())
@@ -157,6 +161,7 @@ func TestACleanFreshSummaryLetsAGatedPressThrough(t *testing.T) {
 
 // Fail closed: when GitHub cannot be asked, the answer is "no", not "all clear".
 func TestAGatedPressIsRefusedWhenTheSummaryCannotBeRead(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.fail("shop", "gitleaks")
 	production := e.button(gatedProduction())
@@ -171,6 +176,7 @@ func TestAGatedPressIsRefusedWhenTheSummaryCannotBeRead(t *testing.T) {
 // "An admin's override with a reason goes through, and History shows who, why and
 // the summary it overrode."
 func TestAnAdminOverridesTheGateWithAReason(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 7, cleanSummary("gitleaks", staleScan))
 	production := e.button(gatedProduction())
@@ -199,6 +205,7 @@ func TestAnAdminOverridesTheGateWithAReason(t *testing.T) {
 
 // The reason is the admin's alone: an operator sending one is refused, not let through.
 func TestAnOperatorCannotOverrideTheGate(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", staleScan))
 	staging := e.button(gatedStaging())
@@ -218,6 +225,7 @@ func TestAnOperatorCannotOverrideTheGate(t *testing.T) {
 }
 
 func TestAnOverrideReasonMustBeValid(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", staleScan))
 	production := e.button(gatedProduction())
@@ -244,6 +252,7 @@ func TestAnOverrideReasonMustBeValid(t *testing.T) {
 // Not gated: the gate is not asked at all (no summary read), whatever the summary says.
 // A reason sent anyway is ignored.
 func TestAnUngatedPressDoesNotLookAtTheSummary(t *testing.T) {
+	t.Parallel()
 	e, f, reads := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", staleScan))
 	staging := e.button(stagingButton())
@@ -260,6 +269,7 @@ func TestAnUngatedPressDoesNotLookAtTheSummary(t *testing.T) {
 
 // A gated button with nothing wrong ignores a reason too: nothing was overridden.
 func TestAReasonIsIgnoredWhenThereIsNothingToOverride(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newGateEnv(t)
 	f.add(t, "shop", "gitleaks", 1, cleanSummary("gitleaks", freshScan))
 	production := e.button(gatedProduction())
@@ -273,6 +283,7 @@ func TestAReasonIsIgnoredWhenThereIsNothingToOverride(t *testing.T) {
 
 // The editor: the flag is saved, shown on the button, and its change is in History.
 func TestTheGatedFlagIsSavedShownAndRecorded(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	id := e.button(stagingButton())
 

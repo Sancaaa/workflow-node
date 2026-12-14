@@ -16,6 +16,7 @@ import (
 )
 
 func TestTemplatesListResolvePipelinesSHAAndCustomCRUD(t *testing.T) {
+	t.Parallel()
 	resolvedSHA := "fedcba9876543210fedcba9876543210fedcba98"
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -89,6 +90,7 @@ func TestTemplatesListResolvePipelinesSHAAndCustomCRUD(t *testing.T) {
 }
 
 func TestBulkPRApplyTemplateAndBumpSHAPin(t *testing.T) {
+	t.Parallel()
 	resolvedSHA := "abcdef0123456789abcdef0123456789abcdef01"
 	bumpedSHA := "9999999999999999999999999999999999999999"
 
@@ -233,6 +235,7 @@ func TestBulkPRApplyTemplateAndBumpSHAPin(t *testing.T) {
 }
 
 func TestWebhookPullRequestCheckRunValidator(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	badWorkflowYAML := "name: CI\non: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - uses: actions/checkout@v4\n      - run: echo \"${{ github.event.issue.title }}\"\n"
 	goodWorkflowYAML := "name: CI\non: push\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n      - run: go test ./...\n"

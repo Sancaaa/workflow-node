@@ -40,6 +40,7 @@ func validCanvasIR() workflow.WorkflowIR {
 }
 
 func TestWorkflowCompilePRReadinessDriftAndBootstrapCodeowners(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	protected := false
 	codeownersContent := ""

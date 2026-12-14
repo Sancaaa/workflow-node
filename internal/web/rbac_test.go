@@ -16,7 +16,7 @@ func setupTwoAppsWithMockGH(t *testing.T) (a *testApp, admin, otto, vera *http.C
 	t.Helper()
 	a = newTestApp(t)
 	a.s.pollEvery = 5 * time.Millisecond
-	a.s.findFor = 30 * time.Millisecond
+	a.s.findFor = 15 * time.Millisecond
 
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -71,6 +71,7 @@ func setupTwoAppsWithMockGH(t *testing.T) (a *testApp, admin, otto, vera *http.C
 }
 
 func TestScopedRBACOperatorAppAndEnvEnforcement(t *testing.T) {
+	t.Parallel()
 	a, admin, otto, _, ottoUser, _, appA, appB := setupTwoAppsWithMockGH(t)
 
 	btnAStaging, err := store.CreateButton(a.db, store.Button{
@@ -123,7 +124,7 @@ func TestScopedRBACOperatorAppAndEnvEnforcement(t *testing.T) {
 
 	// Pressing App A staging button succeeds (202).
 	want(t, a.do("POST", "/api/buttons/"+strconv.FormatInt(btnAStaging.ID, 10)+"/run", otto, map[string]any{}), http.StatusAccepted)
-	time.Sleep(50 * time.Millisecond)
+	time.Sleep(25 * time.Millisecond)
 
 	// Non-admin cannot view or mutate RBAC table.
 	want(t, a.do("GET", "/api/rbac", otto, nil), http.StatusForbidden)
@@ -138,6 +139,7 @@ func TestScopedRBACOperatorAppAndEnvEnforcement(t *testing.T) {
 }
 
 func TestMaintainerRoleScopedPerApp(t *testing.T) {
+	t.Parallel()
 	a, admin, _, vera, _, veraUser, appA, appB := setupTwoAppsWithMockGH(t)
 
 	// Grant vera maintainer role on App A only.
@@ -168,6 +170,7 @@ func TestMaintainerRoleScopedPerApp(t *testing.T) {
 }
 
 func TestGlobalDeploymentFreezeBlocksProductionUntilAdminOverride(t *testing.T) {
+	t.Parallel()
 	a, admin, otto, _, _, _, appA, _ := setupTwoAppsWithMockGH(t)
 
 	btnStaging, err := store.CreateButton(a.db, store.Button{
@@ -202,7 +205,7 @@ func TestGlobalDeploymentFreezeBlocksProductionUntilAdminOverride(t *testing.T) 
 
 	// Staging deploy is NOT blocked by freeze.
 	want(t, a.do("POST", "/api/buttons/"+strconv.FormatInt(btnStaging.ID, 10)+"/run", otto, map[string]any{}), http.StatusAccepted)
-	time.Sleep(45 * time.Millisecond)
+	time.Sleep(25 * time.Millisecond)
 
 	// Production deploy IS blocked with 409 Conflict and freeze metadata.
 	refused := a.do("POST", "/api/buttons/"+strconv.FormatInt(btnProd.ID, 10)+"/run", otto, map[string]any{})
@@ -220,7 +223,7 @@ func TestGlobalDeploymentFreezeBlocksProductionUntilAdminOverride(t *testing.T) 
 	want(t, a.do("POST", "/api/buttons/"+strconv.FormatInt(btnProd.ID, 10)+"/run", admin, map[string]any{
 		"override_reason": "Emergency production hotfix approved by incident commander",
 	}), http.StatusAccepted)
-	time.Sleep(45 * time.Millisecond)
+	time.Sleep(25 * time.Millisecond)
 
 	if !a.has("button.gate.override", store.ResultOK) {
 		t.Fatal("expected button.gate.override in History")
@@ -236,5 +239,5 @@ func TestGlobalDeploymentFreezeBlocksProductionUntilAdminOverride(t *testing.T) 
 		"enabled": false,
 	}), http.StatusOK)
 	want(t, a.do("POST", "/api/buttons/"+strconv.FormatInt(btnProd.ID, 10)+"/run", otto, map[string]any{}), http.StatusAccepted)
-	time.Sleep(45 * time.Millisecond)
+	time.Sleep(25 * time.Millisecond)
 }

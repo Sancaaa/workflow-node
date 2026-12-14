@@ -14,6 +14,7 @@ import (
 )
 
 func TestValidateAddressAndPaths(t *testing.T) {
+	t.Parallel()
 	for _, good := range []string{"https://bao.internal:8200", "http://127.0.0.1:8200", "http://localhost:8200"} {
 		if err := ValidateAddress(good); err != nil {
 			t.Errorf("ValidateAddress(%q) = %v, want nil", good, err)
@@ -30,6 +31,7 @@ func TestValidateAddressAndPaths(t *testing.T) {
 }
 
 func TestOpenBaoAppRoleReadMetadataAndSecretKey(t *testing.T) {
+	t.Parallel()
 	const (
 		secretID    = "approle-secret-id-canary"
 		leasedToken = "hvs.approle.leased.canary"

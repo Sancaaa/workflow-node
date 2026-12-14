@@ -42,6 +42,7 @@ func generateTestRSAPEM(t *testing.T) (*rsa.PrivateKey, string, string) {
 }
 
 func TestParseAppPrivateKeyAndSavePermissions(t *testing.T) {
+	t.Parallel()
 	_, pkcs1, pkcs8 := generateTestRSAPEM(t)
 	if _, err := ParseAppPrivateKey([]byte(pkcs1)); err != nil {
 		t.Fatalf("PKCS#1 key rejected: %v", err)
@@ -80,6 +81,7 @@ func TestParseAppPrivateKeyAndSavePermissions(t *testing.T) {
 }
 
 func TestAppJWTVerifiableWithPublicKey(t *testing.T) {
+	t.Parallel()
 	key, _, _ := generateTestRSAPEM(t)
 	now := time.Unix(1700000000, 0)
 	tok, err := AppJWT(98765, key, now)
@@ -116,6 +118,7 @@ func TestAppJWTVerifiableWithPublicKey(t *testing.T) {
 }
 
 func TestClientGitHubAppTokenExchangeCachingAndPATFallback(t *testing.T) {
+	t.Parallel()
 	pubKey, pkcs1, _ := generateTestRSAPEM(t)
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 

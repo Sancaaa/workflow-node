@@ -22,6 +22,7 @@ var (
 const pipes = "Sancaaa/pipelines/.github/workflows/"
 
 func TestPipelineCallsReadsOnlyTheLinesThatCallThePipelinesRepository(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		text string
@@ -187,6 +188,7 @@ func (e *buttonEnv) compliance() compAnswer {
 }
 
 func TestComplianceNeedsALoginButAnyRoleMaySeeItAndNothingIsWrittenToHistory(t *testing.T) {
+	t.Parallel()
 	e, _ := newCompEnv(t)
 	want(t, e.a.do("GET", "/api/compliance", nil, nil), http.StatusUnauthorized)
 
@@ -206,6 +208,7 @@ func TestComplianceNeedsALoginButAnyRoleMaySeeItAndNothingIsWrittenToHistory(t *
 // "An app pinned to an old pipelines tag is shown as behind": the sha decides,
 // and the comment, even when it names the latest tag, is never believed.
 func TestComplianceJudgesACallByItsShaAndNotByItsComment(t *testing.T) {
+	t.Parallel()
 	e, f := newCompEnv(t)
 	f.files["shop ci.yml"] = "jobs:\n" +
 		"  security:\n    uses: " + pipes + "security.yml@" + shaA + " # v1.2.0\n" +
@@ -244,6 +247,7 @@ func TestComplianceJudgesACallByItsShaAndNotByItsComment(t *testing.T) {
 
 // "An app without security.yml is flagged."
 func TestComplianceFlagsAnAppThatDoesNotCallSecurityYml(t *testing.T) {
+	t.Parallel()
 	e, f := newCompEnv(t)
 	f.files["shop ci.yml"] = "uses: " + pipes + "security.yml@" + shaA + "\n"
 	f.files["api build.yml"] = "uses: " + pipes + "container.yml@" + shaA + "\n" // calls the pipeline, but not the scan
@@ -261,6 +265,7 @@ func TestComplianceFlagsAnAppThatDoesNotCallSecurityYml(t *testing.T) {
 }
 
 func TestComplianceOneAppsGitHubErrorDoesNotFailThePage(t *testing.T) {
+	t.Parallel()
 	e, f := newCompEnv(t)
 	f.files["shop ci.yml"] = "uses: " + pipes + "security.yml@" + shaA + "\n"
 	f.files["api ci.yml"] = "uses: " + pipes + "security.yml@" + shaA + "\n"
@@ -277,6 +282,7 @@ func TestComplianceOneAppsGitHubErrorDoesNotFailThePage(t *testing.T) {
 }
 
 func TestComplianceWithoutTheLatestReleaseShowsMessageAndStillSaysPinnedOrNot(t *testing.T) {
+	t.Parallel()
 	e, f := newCompEnv(t)
 	f.latestStatus = http.StatusNotFound
 	f.files["shop ci.yml"] = "uses: " + pipes + "security.yml@" + shaA + "\nuses: " + pipes + "container.yml@v1.0.0\n"
@@ -297,6 +303,7 @@ func TestComplianceWithoutTheLatestReleaseShowsMessageAndStillSaysPinnedOrNot(t 
 // The sha of a tag that GitHub cannot resolve is the same kind of page-level
 // problem as no release.
 func TestComplianceWithACommitThatIsNotAShaIsAPageMessage(t *testing.T) {
+	t.Parallel()
 	e, f := newCompEnv(t)
 	f.latestSHA = "not-a-sha"
 	f.files["shop ci.yml"] = "uses: " + pipes + "security.yml@" + shaA + "\n"
