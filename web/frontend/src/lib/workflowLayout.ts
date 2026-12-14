@@ -8,14 +8,16 @@ export interface CanvasJobData extends Record<string, unknown> {
   kind: 'steps' | 'reusable_caller';
   runsOn: string;
   uses: string;
+  stepsCount: number;
   needsCount: number;
-  onPatch?: (jobId: string, patch: Partial<WorkflowJobIR>) => void;
 }
 
 export type CanvasFlowNode = Node<CanvasJobData, 'job'>;
 
-const NODE_W = 230;
-const NODE_H = 124;
+export const NODE_W = 240;
+export const NODE_H = 104;
+export const PARALLEL_GAP_Y = 28;
+export const STAGE_GAP_X = 84;
 
 export const DEFAULT_CHECKOUT_SHA = 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683';
 export const DEFAULT_SECURITY_SHA =
@@ -54,50 +56,49 @@ export function starterWorkflowIR(name = 'CI & Deploy'): WorkflowIR {
     ],
     layout: {
       build: { x: 40, y: 60 },
-      security: { x: 340, y: 60 },
+      security: { x: 364, y: 60 },
     },
   };
 }
 
-export function irToFlow(
-  ir: WorkflowIR,
-  onPatch: (jobId: string, patch: Partial<WorkflowJobIR>) => void,
-): { nodes: CanvasFlowNode[]; edges: Edge[] } {
-  const nodes: CanvasFlowNode[] = ir.jobs.map((job, idx) => {
-    const pos = ir.layout?.[job.id] ?? { x: 40 + idx * 290, y: 60 };
-    const firstUses = job.kind === 'reusable_caller' ? job.uses || '' : job.steps?.[0]?.uses || '';
-    return {
-      id: job.id,
-      type: 'job',
-      position: { x: pos.x, y: pos.y },
-      data: {
-        jobId: job.id,
-        label: job.name || job.id,
-        kind: job.kind,
-        runsOn: job.runs_on || 'ubuntu-latest',
-        uses: firstUses,
-        needsCount: job.needs?.length || 0,
-        onPatch,
-      },
-    };
-  });
+/**
+ * Computes the next position so parallel jobs in the same stage stack vertically downward
+ * rather than stretching horizontally across the canvas.
+ */
+export function nextParallelPosition(
+  jobs: WorkflowJobIR[],
+  layout: Record<string, { x: number; y: number }> | undefined,
+  targetColumnX?: number,
+): { x: number; y: number } {
+  const safeLayout = layout || {};
+  let colX = targetColumnX;
 
-  const edges: Edge[] = [];
-  for (const job of ir.jobs) {
-    for (const dep of job.needs || []) {
-      edges.push({
-        id: `${dep}->${job.id}`,
-        source: dep,
-        target: job.id,
-      });
-    }
+  if (colX === undefined) {
+    const rootXs = jobs
+      .filter((j) => !(j.needs && j.needs.length))
+      .map((j) => safeLayout[j.id]?.x)
+      .filter((x): x is number => typeof x === 'number');
+    colX = rootXs.length > 0 ? Math.min(...rootXs) : 40;
   }
-  return { nodes, edges };
+
+  const colYs = jobs
+    .map((j) => safeLayout[j.id])
+    .filter((pos): pos is { x: number; y: number } => Boolean(pos) && Math.abs(pos.x - colX) < NODE_W * 0.75)
+    .map((pos) => pos.y);
+
+  if (colYs.length === 0) {
+    return { x: Math.round(colX), y: 40 };
+  }
+
+  return {
+    x: Math.round(colX),
+    y: Math.round(Math.max(...colYs) + NODE_H + PARALLEL_GAP_Y),
+  };
 }
 
 export function applyDagreLayout(nodes: CanvasFlowNode[], edges: Edge[], dir: 'LR' | 'TB' = 'LR'): CanvasFlowNode[] {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: dir, nodesep: 36, ranksep: 64 });
+  g.setGraph({ rankdir: dir, nodesep: PARALLEL_GAP_Y, ranksep: STAGE_GAP_X, marginx: 40, marginy: 40 });
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const n of nodes) {
@@ -121,4 +122,57 @@ export function applyDagreLayout(nodes: CanvasFlowNode[], edges: Edge[], dir: 'L
       },
     };
   });
+}
+
+export function irToFlow(ir: WorkflowIR): { nodes: CanvasFlowNode[]; edges: Edge[] } {
+  const jobIds = new Set(ir.jobs.map((j) => j.id));
+  const edges: Edge[] = [];
+  for (const job of ir.jobs) {
+    for (const dep of job.needs || []) {
+      if (!jobIds.has(dep)) continue;
+      edges.push({
+        id: `${dep}->${job.id}`,
+        source: dep,
+        target: job.id,
+      });
+    }
+  }
+
+  const baseNodes: CanvasFlowNode[] = ir.jobs.map((job) => {
+    const firstUses = job.kind === 'reusable_caller' ? job.uses || '' : job.steps?.[0]?.uses || '';
+    const saved = ir.layout?.[job.id];
+    return {
+      id: job.id,
+      type: 'job',
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
+      position: saved ? { x: saved.x, y: saved.y } : { x: 40, y: 40 },
+      data: {
+        jobId: job.id,
+        label: job.name || job.id,
+        kind: job.kind,
+        runsOn: job.runs_on || 'ubuntu-latest',
+        uses: firstUses,
+        stepsCount: job.steps?.length || 0,
+        needsCount: job.needs?.length || 0,
+      },
+    };
+  });
+
+  if (!ir.layout || Object.keys(ir.layout).length === 0) {
+    return { nodes: applyDagreLayout(baseNodes, edges, 'LR'), edges };
+  }
+
+  const hasMissing = ir.jobs.some((j) => !ir.layout?.[j.id]);
+  if (!hasMissing) {
+    return { nodes: baseNodes, edges };
+  }
+
+  const laidOut = applyDagreLayout(baseNodes, edges, 'LR');
+  const nodes = laidOut.map((n) => {
+    const saved = ir.layout?.[n.id];
+    return saved ? { ...n, position: { x: saved.x, y: saved.y } } : n;
+  });
+
+  return { nodes, edges };
 }

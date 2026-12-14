@@ -2,6 +2,8 @@
   import {
     Background,
     Controls,
+    MiniMap,
+    Panel,
     SvelteFlow,
     type Connection,
     type Edge,
@@ -10,12 +12,23 @@
   import {
     AlertTriangle,
     ArrowLeft,
+    Check,
     CheckCircle2,
+    ChevronDown,
+    ChevronRight,
+    Code2,
+    Copy,
     GitPullRequest,
     LayoutGrid,
+    Menu,
+    PanelRight,
+    PanelRightClose,
     Plus,
     Save,
     ShieldAlert,
+    SlidersHorizontal,
+    Trash2,
+    X,
   } from '@lucide/svelte';
   import { api, safeGitHubUrl } from '../api';
   import CanvasJobNode from '../components/CanvasJobNode.svelte';
@@ -24,6 +37,9 @@
     DEFAULT_CHECKOUT_SHA,
     DEFAULT_SECURITY_SHA,
     irToFlow,
+    nextParallelPosition,
+    NODE_W,
+    STAGE_GAP_X,
     starterWorkflowIR,
     type CanvasFlowNode,
   } from '../workflowLayout';
@@ -44,9 +60,10 @@
     isAdmin: boolean;
     userRole?: 'viewer' | 'operator' | 'admin';
     onback: () => void;
+    ontogglesidebar?: () => void;
   }
 
-  let { appId, knownApp = null, isAdmin, userRole = 'viewer', onback }: Props = $props();
+  let { appId, knownApp = null, isAdmin, userRole = 'viewer', onback, ontogglesidebar }: Props = $props();
   const canEdit = $derived(userRole !== 'viewer');
 
   function normalizeWorkflowFile(file: string): string {
@@ -80,21 +97,49 @@
   let prUrl = $state('');
   let busy = $state(false);
 
+  // Studio UI state (right inspector starts collapsed for full-bleed canvas)
+  let inspectorOpen = $state(false);
+  let inspectorTab = $state<'edit' | 'code' | 'checks'>('edit');
+  let editScope = $state<'job' | 'workflow'>('job');
+  let codeView = $state<'yaml' | 'diff'>('yaml');
+  let expandedStepIdx = $state<number | null>(0);
+  let newModalOpen = $state(false);
+  let newFileInput = $state<HTMLInputElement | null>(null);
+  let copiedCode = $state(false);
+  let flowKey = $state(0);
+
   const selectedView = $derived(
     workflows.find((w) => normalizeWorkflowFile(w.file) === normalizeWorkflowFile(selectedFile)) ?? null,
   );
   const selectedJob = $derived(ir.jobs.find((j) => j.id === selectedJobId) ?? null);
+  const readinessWarningsCount = $derived(readiness && !readiness.ready ? readiness.warnings.length : 0);
+  const lintCount = $derived(lintFindings.length);
+  const isLegacy = $derived(Boolean(selectedView && !selectedView.managed && selectedView.inspection));
+  const isDrifted = $derived(Boolean(drift && drift.drifted));
+  const checksIssueCount = $derived(readinessWarningsCount + lintCount + (isDrifted ? 1 : 0));
 
   function syncFlowFromIR(nextIR: WorkflowIR) {
-    const built = irToFlow(nextIR, patchJob);
-    nodes = built.nodes;
+    const built = irToFlow(nextIR);
+    nodes = built.nodes.map((n) => ({
+      ...n,
+      selected: n.id === selectedJobId,
+    }));
     edges = built.edges;
+  }
+
+  function getLiveLayoutMap(): Record<string, { x: number; y: number }> {
+    const map: Record<string, { x: number; y: number }> = { ...(ir.layout || {}) };
+    for (const n of nodes) {
+      map[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
+    }
+    return map;
   }
 
   function patchJob(jobId: string, patch: Partial<WorkflowJobIR>) {
     ir = {
       ...ir,
       jobs: ir.jobs.map((j) => (j.id === jobId ? { ...j, ...patch } : j)),
+      layout: getLiveLayoutMap(),
     };
     syncFlowFromIR(ir);
   }
@@ -122,7 +167,11 @@
       } else {
         const fresh = starterWorkflowIR(app.name || 'CI');
         ir = fresh;
+        selectedJobId = fresh.jobs[0]?.id || '';
+        editScope = 'job';
+        inspectorOpen = false;
         syncFlowFromIR(fresh);
+        flowKey += 1;
       }
     }
   }
@@ -135,6 +184,9 @@
     errorMsg = '';
     confirmGuardrails = false;
     overwriteDrift = false;
+    expandedStepIdx = 0;
+    editScope = 'job';
+    inspectorOpen = false;
     const item = workflows.find((w) => normalizeWorkflowFile(w.file) === cleanFile);
     if (item?.ir) {
       ir = structuredClone($state.snapshot(item.ir));
@@ -162,15 +214,19 @@
       selectedJobId = fresh.jobs[0]?.id || '';
       syncFlowFromIR(fresh);
     }
+    flowKey += 1;
   }
 
-  function addNewWorkflow() {
+  function addNewWorkflow(e?: Event) {
+    e?.preventDefault();
+    if (!canEdit) return;
     let fname = normalizeWorkflowFile(newFileName);
     if (!fname) return;
     if (!fname.endsWith('.yml') && !fname.endsWith('.yaml')) {
       fname += '.yml';
     }
     newFileName = '';
+    newModalOpen = false;
     const fresh = starterWorkflowIR(fname.replace(/\.ya?ml$/, ''));
     selectedFile = fname;
     ir = fresh;
@@ -178,8 +234,15 @@
     compiledHash = '';
     lintFindings = [];
     drift = null;
+    prUrl = '';
+    statusMsg = '';
+    errorMsg = '';
     selectedJobId = fresh.jobs[0]?.id || '';
+    editScope = 'job';
+    expandedStepIdx = 0;
+    inspectorOpen = false;
     syncFlowFromIR(fresh);
+    flowKey += 1;
   }
 
   $effect(() => {
@@ -193,27 +256,92 @@
     compiledHash = '';
     lintFindings = [];
     drift = null;
+    inspectorOpen = false;
+    inspectorTab = 'edit';
+    editScope = 'job';
+    codeView = 'yaml';
+    expandedStepIdx = 0;
+    newModalOpen = false;
+    copiedCode = false;
     void loadDesigner();
   });
 
+  $effect(() => {
+    if (newModalOpen) {
+      queueMicrotask(() => newFileInput?.focus());
+    }
+  });
+
+  $effect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (newModalOpen) {
+        newModalOpen = false;
+        return;
+      }
+      const tag = (document.activeElement?.tagName || '').toUpperCase();
+      if (inspectorOpen && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        inspectorOpen = false;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   function handleConnect(conn: Connection) {
-    if (!conn.source || !conn.target || conn.source === conn.target) return;
+    if (!canEdit || !conn.source || !conn.target || conn.source === conn.target) return;
     const targetJob = ir.jobs.find((j) => j.id === conn.target);
     if (!targetJob) return;
     const needs = targetJob.needs || [];
-    if (!needs.includes(conn.source)) {
-      patchJob(conn.target, { needs: [...needs, conn.source] });
+    if (needs.includes(conn.source)) return;
+
+    const curLayout = getLiveLayoutMap();
+    const sourcePos = curLayout[conn.source];
+    const targetPos = curLayout[conn.target];
+    let nextLayout = curLayout;
+
+    // Place downstream jobs to the next column right and stack parallel siblings downward.
+    if (sourcePos && (!targetPos || targetPos.x <= sourcePos.x + NODE_W)) {
+      const targetColX = Math.round(sourcePos.x + NODE_W + STAGE_GAP_X);
+      const otherJobs = ir.jobs.filter((j) => j.id !== conn.target);
+      const nextPos = nextParallelPosition(otherJobs, curLayout, targetColX);
+      nextLayout = { ...curLayout, [conn.target]: nextPos };
     }
+
+    ir = {
+      ...ir,
+      jobs: ir.jobs.map((j) => (j.id === conn.target ? { ...j, needs: [...needs, conn.source!] } : j)),
+      layout: nextLayout,
+    };
+    syncFlowFromIR(ir);
   }
 
-  function handleEdgeDelete(deleted: Edge[]) {
-    for (const edge of deleted) {
-      const targetJob = ir.jobs.find((j) => j.id === edge.target);
-      if (!targetJob) continue;
-      patchJob(edge.target, {
-        needs: (targetJob.needs || []).filter((n) => n !== edge.source),
-      });
+  function handleDelete({ nodes: delNodes, edges: delEdges }: { nodes: CanvasFlowNode[]; edges: Edge[] }) {
+    if (!canEdit) return;
+    let nextJobs = ir.jobs;
+    const nextLayout = getLiveLayoutMap();
+
+    if (delNodes.length > 0 && ir.jobs.length - delNodes.length >= 1) {
+      const remIds = new Set(delNodes.map((n) => n.id));
+      nextJobs = nextJobs
+        .filter((j) => !remIds.has(j.id))
+        .map((j) => ({ ...j, needs: (j.needs || []).filter((n) => !remIds.has(n)) }));
+      for (const remId of remIds) {
+        delete nextLayout[remId];
+      }
+      if (remIds.has(selectedJobId)) {
+        selectedJobId = nextJobs[0]?.id || '';
+      }
     }
+
+    for (const edge of delEdges) {
+      nextJobs = nextJobs.map((j) =>
+        j.id === edge.target ? { ...j, needs: (j.needs || []).filter((n) => n !== edge.source) } : j,
+      );
+    }
+
+    ir = { ...ir, jobs: nextJobs, layout: nextLayout };
+    syncFlowFromIR(ir);
   }
 
   function handleNodeDragStop() {
@@ -224,18 +352,20 @@
     ir = { ...ir, layout: nextLayout };
   }
 
-  function autoLayout(dir: 'LR' | 'TB') {
-    const next = applyDagreLayout(nodes, edges, dir);
-    nodes = next;
+  function autoLayout() {
+    const next = applyDagreLayout(nodes, edges, 'LR');
+    nodes = next.map((n) => ({ ...n, selected: n.id === selectedJobId }));
     handleNodeDragStop();
+    flowKey += 1;
   }
 
   function addJob(kind: 'steps' | 'reusable_caller') {
+    if (!canEdit) return;
     let idx = ir.jobs.length + 1;
     let id = `${kind === 'reusable_caller' ? 'security' : 'job'}_${idx}`;
     while (ir.jobs.some((j) => j.id === id)) {
       idx += 1;
-      id = `job_${idx}`;
+      id = `${kind === 'reusable_caller' ? 'security' : 'job'}_${idx}`;
     }
     const newJob: WorkflowJobIR =
       kind === 'reusable_caller'
@@ -257,24 +387,83 @@
               { name: 'Run command', run: 'echo ok' },
             ],
           };
+
+    const curLayout = getLiveLayoutMap();
+    const pos = nextParallelPosition(ir.jobs, curLayout);
+
     ir = {
       ...ir,
       jobs: [...ir.jobs, newJob],
-      layout: { ...(ir.layout || {}), [id]: { x: 80 + idx * 40, y: 80 + idx * 30 } },
+      layout: { ...curLayout, [id]: pos },
     };
     selectedJobId = id;
+    editScope = 'job';
+    inspectorTab = 'edit';
+    inspectorOpen = true;
+    expandedStepIdx = 0;
     syncFlowFromIR(ir);
   }
 
   function removeSelectedJob() {
-    if (!selectedJob || ir.jobs.length <= 1) return;
+    if (!canEdit || !selectedJob || ir.jobs.length <= 1) return;
     const remId = selectedJob.id;
+    const nextLayout = getLiveLayoutMap();
+    delete nextLayout[remId];
     const nextJobs = ir.jobs
       .filter((j) => j.id !== remId)
       .map((j) => ({ ...j, needs: (j.needs || []).filter((d) => d !== remId) }));
-    ir = { ...ir, jobs: nextJobs };
+    ir = { ...ir, jobs: nextJobs, layout: nextLayout };
     selectedJobId = nextJobs[0]?.id || '';
+    expandedStepIdx = 0;
     syncFlowFromIR(ir);
+  }
+
+  function removeNeed(jobId: string, depId: string) {
+    if (!canEdit) return;
+    const job = ir.jobs.find((j) => j.id === jobId);
+    if (!job) return;
+    patchJob(jobId, { needs: (job.needs || []).filter((d) => d !== depId) });
+  }
+
+  function addStep(jobId: string) {
+    if (!canEdit) return;
+    const job = ir.jobs.find((j) => j.id === jobId);
+    if (!job) return;
+    const nextSteps = [...(job.steps || []), { name: 'Run command', run: 'echo ok' }];
+    patchJob(jobId, { steps: nextSteps });
+    expandedStepIdx = nextSteps.length - 1;
+  }
+
+  function removeStep(jobId: string, idx: number) {
+    if (!canEdit) return;
+    const job = ir.jobs.find((j) => j.id === jobId);
+    if (!job || !job.steps || job.steps.length <= 1) return;
+    const nextSteps = job.steps.filter((_, i) => i !== idx);
+    patchJob(jobId, { steps: nextSteps });
+    if (expandedStepIdx === idx) {
+      expandedStepIdx = Math.max(0, idx - 1);
+    } else if (expandedStepIdx !== null && expandedStepIdx > idx) {
+      expandedStepIdx -= 1;
+    }
+  }
+
+  function openChecks() {
+    inspectorTab = 'checks';
+    inspectorOpen = true;
+  }
+
+  async function copyActiveCode() {
+    const text = codeView === 'diff' ? drift?.diff || '' : compiledYAML;
+    if (!text || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      copiedCode = true;
+      setTimeout(() => {
+        copiedCode = false;
+      }, 1500);
+    } catch {
+      copiedCode = false;
+    }
   }
 
   async function compilePreview() {
@@ -291,16 +480,24 @@
     if (!r.ok) {
       errorMsg = r.error || 'Compilation failed.';
       lintFindings = r.data.findings || [];
+      if (lintFindings.length > 0) {
+        inspectorTab = 'checks';
+        inspectorOpen = true;
+      }
       return;
     }
     compiledYAML = r.data.compiled?.yaml || '';
     compiledHash = r.data.compiled?.ir_hash || '';
     lintFindings = r.data.compiled?.findings || [];
     drift = r.data.drift || null;
-    statusMsg = `Compiled valid YAML (${compiledHash}).`;
+    statusMsg = `Compiled valid YAML (${compiledHash.slice(0, 18)}).`;
+    inspectorTab = 'code';
+    codeView = r.data.drift?.drifted && r.data.drift?.diff ? 'diff' : 'yaml';
+    inspectorOpen = true;
   }
 
   async function saveDraft() {
+    if (!canEdit) return;
     busy = true;
     errorMsg = '';
     statusMsg = '';
@@ -314,6 +511,10 @@
     if (!r.ok) {
       errorMsg = r.error || 'Could not save IR draft.';
       lintFindings = r.data.findings || [];
+      if (lintFindings.length > 0) {
+        inspectorTab = 'checks';
+        inspectorOpen = true;
+      }
       return;
     }
     compiledYAML = r.data.compiled.yaml;
@@ -324,6 +525,7 @@
   }
 
   async function openPR() {
+    if (!canEdit) return;
     busy = true;
     errorMsg = '';
     statusMsg = '';
@@ -346,11 +548,17 @@
       if (r.data.drift) drift = r.data.drift;
       if (r.data.readiness) readiness = r.data.readiness;
       errorMsg = r.data.error || 'Confirmation required before opening PR.';
+      inspectorTab = 'checks';
+      inspectorOpen = true;
       return;
     }
     if (!r.ok) {
       errorMsg = r.error || 'Could not open Pull Request.';
       lintFindings = r.data.findings || [];
+      if (lintFindings.length > 0) {
+        inspectorTab = 'checks';
+        inspectorOpen = true;
+      }
       return;
     }
     prUrl = r.data.pull_request?.url || '';
@@ -359,6 +567,7 @@
   }
 
   async function bootstrapGuardrails() {
+    if (!canEdit) return;
     busy = true;
     errorMsg = '';
     statusMsg = '';
@@ -377,66 +586,30 @@
   }
 </script>
 
-<header class="page-head">
-  <div>
-    <button class="link-button sub" type="button" onclick={onback}>
-      <ArrowLeft size={14} /> Back to {app.name || `App #${appId}`}
-    </button>
-    <h1>Workflow Canvas</h1>
-    <p class="desc">Visual IR graph compiled to PR-only workflow YAML.</p>
-  </div>
-  <div class="page-actions">
-    {#if !canEdit}
-      <span class="pill">Read-only</span>
-    {/if}
-    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => autoLayout('LR')}>
-      <LayoutGrid size={14} /> Auto-Layout
-    </button>
-    <button class="btn btn-small" type="button" disabled={busy} onclick={compilePreview}>
-      Compile &amp; Diff
-    </button>
-    <button class="btn btn-small" type="button" disabled={busy || !canEdit} onclick={saveDraft}>
-      <Save size={14} /> Save Draft
-    </button>
-    <button class="btn btn-small btn-primary" type="button" disabled={busy || !canEdit} onclick={openPR}>
-      <GitPullRequest size={14} /> Open PR
-    </button>
-  </div>
-</header>
-
-{#if loading}
-  <p class="sub">Loading workflow designer…</p>
-{:else}
-  {#if readiness}
-    <div class={readiness.ready ? 'notice st-ok' : 'notice'}>
-      <div>
-        {#if readiness.ready}
-          <CheckCircle2 size={14} /> Repo guardrails ready on <span class="mono">{readiness.default_branch}</span> (Branch Protection + CODEOWNERS).
-        {:else}
-          <div>
-            <strong><ShieldAlert size={14} /> Repo Readiness Warnings ({readiness.default_branch}):</strong>
-            {readiness.warnings.join(' · ')}
-          </div>
-          {#if isAdmin}
-            <label class="check">
-              <input type="checkbox" bind:checked={confirmGuardrails} />
-              <span>Admin confirmation: proceed opening PR despite missing guardrails</span>
-            </label>
-          {/if}
-        {/if}
-      </div>
-      {#if !readiness.codeowners_covers_workflows}
-        <button class="btn btn-small" type="button" disabled={busy || !canEdit} onclick={bootstrapGuardrails}>
-          Bootstrap Guardrails PR (.github/CODEOWNERS)
+<div class="canvas-studio">
+  <header class="canvas-topbar">
+    <div class="canvas-topbar-left">
+      {#if ontogglesidebar}
+        <button
+          class="icon-button"
+          type="button"
+          aria-label="Toggle navigation"
+          title="Navigation menu"
+          onclick={ontogglesidebar}
+        >
+          <Menu size={16} />
         </button>
       {/if}
-    </div>
-  {/if}
-
-  <div class="toolbar toolbar-end">
-    <label class="field">
-      <span>Workflow file</span>
-      <select class="input input-small" value={selectedFile} onchange={(e) => selectWorkflow(e.currentTarget.value)}>
+      <button class="btn btn-small canvas-back-btn" type="button" onclick={onback}>
+        <ArrowLeft size={14} /> {app.name || `App #${appId}`}
+      </button>
+      <span class="canvas-sep" aria-hidden="true"></span>
+      <select
+        class="input input-small canvas-file-select"
+        aria-label="Workflow file"
+        value={selectedFile}
+        onchange={(e) => selectWorkflow(e.currentTarget.value)}
+      >
         {#each workflows as wf}
           {@const cleanName = normalizeWorkflowFile(wf.file)}
           <option value={cleanName}>{cleanName} {wf.managed ? '(IR)' : '(legacy)'}</option>
@@ -445,161 +618,675 @@
           <option value={normalizeWorkflowFile(selectedFile)}>{normalizeWorkflowFile(selectedFile)} (new draft)</option>
         {/if}
       </select>
-    </label>
-    <div class="inline-form">
-      <input class="input input-small" type="text" placeholder="deploy-prod.yml" disabled={!canEdit} bind:value={newFileName} />
-      <button class="btn btn-small" type="button" disabled={!canEdit} onclick={addNewWorkflow}><Plus size={14} /> New IR</button>
-    </div>
-    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('steps')}>+ Steps Job</button>
-    <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('reusable_caller')}>+ Reusable Caller</button>
-  </div>
-
-  {#if selectedView && !selectedView.managed && selectedView.inspection}
-    <div class="notice">
-      <div>
-        <strong>Legacy unmanaged workflow</strong> ({selectedView.inspection.jobs_count} job(s)) — imported into editable IR draft.
-        {#if selectedView.inspection.findings.length > 0}
-          <div class="danger">
-            {selectedView.inspection.findings.length} lint finding(s) must be resolved before opening a PR.
-          </div>
-        {/if}
-      </div>
-    </div>
-  {/if}
-
-  {#if drift && drift.drifted}
-    <div class="freeze-banner">
-      <div>
-        <div class="freeze-banner-title">
-          <AlertTriangle size={15} /> Manual Drift Detected on GitHub
-        </div>
-        <div class="sub">
-          GitHub's copy differs from compiled IR ({drift.expected_hash}). Review the unified diff below before overwriting.
-        </div>
-        <label class="check">
-          <input type="checkbox" bind:checked={overwriteDrift} />
-          <span>Confirm overwriting manual edits on GitHub via PR</span>
-        </label>
-      </div>
-    </div>
-  {/if}
-
-  {#if errorMsg}<div class="form-error" role="alert">{errorMsg}</div>{/if}
-  {#if statusMsg}
-    <div class="st-ok">
-      {statusMsg}
-      {#if prUrl && safeGitHubUrl(prUrl)}
-        · <a href={safeGitHubUrl(prUrl)} target="_blank" rel="noopener noreferrer">Open Pull Request</a>
-      {/if}
-    </div>
-  {/if}
-
-  <div class="canvas-shell">
-    <div class="canvas-board">
-      <SvelteFlow
-        bind:nodes
-        bind:edges
-        {nodeTypes}
-        fitView
-        onconnect={handleConnect}
-        ondelete={({ edges: del }) => handleEdgeDelete(del)}
-        onnodedragstop={handleNodeDragStop}
-        onnodeclick={({ node }) => { selectedJobId = node.id; }}
+      <button
+        class="btn btn-small"
+        type="button"
+        disabled={!canEdit}
+        onclick={() => {
+          newFileName = '';
+          newModalOpen = true;
+        }}
       >
-        <Background />
-        <Controls />
-      </SvelteFlow>
+        <Plus size={14} /> New
+      </button>
     </div>
 
-    <section class="canvas-panel" aria-label="Workflow inspector">
-      <h3>Workflow Settings</h3>
-      <label class="field">
-        <span>Workflow name</span>
-        <input class="input" type="text" disabled={!canEdit} bind:value={ir.name} />
-      </label>
-      <label class="check">
-        <input type="checkbox" disabled={!canEdit} bind:checked={ir.button_ready} />
-        <span>Button-ready (workflow_dispatch + request_id + concurrency)</span>
-      </label>
+    <div class="canvas-topbar-status">
+      {#if !canEdit}
+        <span class="pill">Read-only</span>
+      {/if}
+      {#if readiness}
+        <button
+          class={readiness.ready ? 'pill-btn pill-btn-ok' : 'pill-btn pill-btn-warn'}
+          type="button"
+          onclick={openChecks}
+          title="Inspect repo guardrails"
+        >
+          <span class={readiness.ready ? 'status-dot ok' : 'status-dot warn'}></span>
+          {readiness.ready ? 'Guardrails OK' : `${readinessWarningsCount} Guardrail${readinessWarningsCount === 1 ? '' : 's'}`}
+        </button>
+      {/if}
+      {#if isDrifted}
+        <button class="pill-btn pill-btn-danger" type="button" onclick={openChecks} title="Inspect GitHub drift">
+          <AlertTriangle size={12} /> Drift
+        </button>
+      {/if}
+      {#if isLegacy}
+        <button class="pill-btn pill-btn-warn" type="button" onclick={openChecks} title="Imported legacy workflow">
+          Legacy
+        </button>
+      {/if}
+      {#if lintCount > 0}
+        <button class="pill-btn pill-btn-danger" type="button" onclick={openChecks} title="Inspect lint findings">
+          <ShieldAlert size={12} /> {lintCount} Lint
+        </button>
+      {/if}
+    </div>
 
-      {#if selectedJob}
-        <div class="section-head">
-          <h3>Job: <span class="mono">{selectedJob.id}</span></h3>
-          {#if ir.jobs.length > 1}
-            <button class="btn btn-small btn-danger-text" type="button" disabled={!canEdit} onclick={removeSelectedJob}>Remove</button>
-          {/if}
-        </div>
-        <label class="field">
-          <span>Display name</span>
-          <input
-            class="input"
-            type="text"
-            value={selectedJob.name || ''}
-            oninput={(e) => patchJob(selectedJob.id, { name: e.currentTarget.value })}
-          />
-        </label>
-        {#if selectedJob.kind === 'reusable_caller'}
-          <label class="field">
-            <span>Reusable workflow (40-char SHA pinned)</span>
-            <input
-              class="input mono"
-              type="text"
-              value={selectedJob.uses || ''}
-              oninput={(e) => patchJob(selectedJob.id, { uses: e.currentTarget.value })}
-            />
-          </label>
-        {:else if selectedJob.steps && selectedJob.steps.length > 0}
-          {#each selectedJob.steps as st, idx}
-            <div class="field">
-              <span>Step #{idx + 1} ({st.name || (st.uses ? 'uses' : 'run')})</span>
-              {#if st.uses !== undefined && st.uses !== ''}
-                <input
-                  class="input mono"
-                  type="text"
-                  value={st.uses}
-                  oninput={(e) => {
-                    const steps = (selectedJob.steps || []).map((s, i) =>
-                      i === idx ? { ...s, uses: e.currentTarget.value } : s,
-                    );
-                    patchJob(selectedJob.id, { steps });
-                  }}
-                />
-              {:else}
-                <textarea
-                  class="input"
-                  rows={2}
-                  value={st.run || ''}
-                  oninput={(e) => {
-                    const steps = (selectedJob.steps || []).map((s, i) =>
-                      i === idx ? { ...s, run: e.currentTarget.value } : s,
-                    );
-                    patchJob(selectedJob.id, { steps });
-                  }}
-                ></textarea>
-              {/if}
-            </div>
-          {/each}
+    <div class="canvas-topbar-right">
+      <button class="btn btn-small" type="button" disabled={busy} onclick={compilePreview}>
+        <Code2 size={14} /> Compile
+      </button>
+      <button class="btn btn-small" type="button" disabled={busy || !canEdit} onclick={saveDraft}>
+        <Save size={14} /> Save
+      </button>
+      <button class="btn btn-small btn-primary" type="button" disabled={busy || !canEdit} onclick={openPR}>
+        <GitPullRequest size={14} /> Open PR
+      </button>
+      <span class="canvas-sep" aria-hidden="true"></span>
+      <button
+        class={inspectorOpen ? 'btn btn-small canvas-toggle-btn active' : 'btn btn-small canvas-toggle-btn'}
+        type="button"
+        aria-expanded={inspectorOpen}
+        aria-label={inspectorOpen ? 'Close inspector drawer' : 'Open inspector drawer'}
+        onclick={() => {
+          inspectorOpen = !inspectorOpen;
+        }}
+      >
+        {#if inspectorOpen}
+          <PanelRightClose size={15} />
+        {:else}
+          <PanelRight size={15} />
         {/if}
+        <span>Inspector</span>
+        {#if !inspectorOpen && checksIssueCount > 0}
+          <span class="tab-badge">{checksIssueCount}</span>
+        {/if}
+      </button>
+    </div>
+  </header>
+
+  <div class="canvas-stage">
+    {#if loading}
+      <div class="canvas-loading sub">Loading workflow designer…</div>
+    {:else}
+      <div class="canvas-board">
+        {#key flowKey}
+          <SvelteFlow
+            bind:nodes
+            bind:edges
+            {nodeTypes}
+            fitView
+            fitViewOptions={{ padding: 0.22, maxZoom: 1 }}
+            nodesDraggable={canEdit}
+            nodesConnectable={canEdit}
+            deleteKey={canEdit ? 'Backspace' : null}
+            onconnect={handleConnect}
+            ondelete={handleDelete}
+            onnodedragstop={handleNodeDragStop}
+            onnodeclick={({ node }) => {
+              selectedJobId = node.id;
+              editScope = 'job';
+              inspectorTab = 'edit';
+              inspectorOpen = true;
+              expandedStepIdx = 0;
+            }}
+          >
+            <Background gap={20} size={1} />
+            <Controls position="bottom-left" />
+            <Panel position="top-left" class="canvas-dock">
+              <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('steps')}>
+                <Plus size={14} /> Steps Job
+              </button>
+              <button class="btn btn-small" type="button" disabled={!canEdit} onclick={() => addJob('reusable_caller')}>
+                <Plus size={14} /> Reusable
+              </button>
+              <span class="canvas-dock-sep" aria-hidden="true"></span>
+              <button
+                class="btn btn-small"
+                type="button"
+                disabled={!canEdit}
+                onclick={autoLayout}
+                title="Arrange sequential stages left-to-right and stack parallel jobs vertically"
+              >
+                <LayoutGrid size={14} /> Auto-Layout
+              </button>
+              <button
+                class="btn btn-small"
+                type="button"
+                onclick={() => {
+                  editScope = 'workflow';
+                  inspectorTab = 'edit';
+                  inspectorOpen = true;
+                }}
+                title="Workflow settings"
+              >
+                <SlidersHorizontal size={14} /> Settings
+              </button>
+            </Panel>
+            {#if !inspectorOpen && nodes.length > 2}
+              <MiniMap position="bottom-right" pannable zoomable />
+            {/if}
+          </SvelteFlow>
+        {/key}
+      </div>
+
+      {#if errorMsg || statusMsg}
+        <div
+          class={errorMsg ? 'canvas-toast is-error' : 'canvas-toast is-ok'}
+          role={errorMsg ? 'alert' : 'status'}
+        >
+          <span class="canvas-toast-text">
+            {errorMsg || statusMsg}
+            {#if !errorMsg && prUrl && safeGitHubUrl(prUrl)}
+              · <a href={safeGitHubUrl(prUrl)} target="_blank" rel="noopener noreferrer">Open Pull Request</a>
+            {/if}
+          </span>
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="Dismiss message"
+            onclick={() => {
+              errorMsg = '';
+              statusMsg = '';
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
       {/if}
 
-      {#if lintFindings.length > 0}
-        <h3>Lint &amp; Security Findings</h3>
-        <ul class="gate-list">
-          {#each lintFindings as f}
-            <li>line {f.line}: [{f.rule}] {f.message}</li>
-          {/each}
-        </ul>
-      {/if}
+      {#if inspectorOpen}
+        <aside class="canvas-drawer" aria-label="Workflow inspector">
+          <div class="canvas-drawer-head">
+            <div class="canvas-drawer-tabs" role="tablist" aria-label="Inspector sections">
+              <button
+                class={inspectorTab === 'edit' ? 'canvas-drawer-tab active' : 'canvas-drawer-tab'}
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'edit'}
+                onclick={() => {
+                  inspectorTab = 'edit';
+                }}
+              >
+                Edit
+              </button>
+              <button
+                class={inspectorTab === 'code' ? 'canvas-drawer-tab active' : 'canvas-drawer-tab'}
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'code'}
+                onclick={() => {
+                  inspectorTab = 'code';
+                }}
+              >
+                <Code2 size={13} /> Code
+              </button>
+              <button
+                class={inspectorTab === 'checks' ? 'canvas-drawer-tab active' : 'canvas-drawer-tab'}
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'checks'}
+                onclick={() => {
+                  inspectorTab = 'checks';
+                }}
+              >
+                Checks
+                {#if checksIssueCount > 0}
+                  <span class="tab-badge">{checksIssueCount}</span>
+                {/if}
+              </button>
+            </div>
+            <button
+              class="icon-button"
+              type="button"
+              aria-label="Close inspector"
+              onclick={() => {
+                inspectorOpen = false;
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
 
-      {#if drift && drift.diff}
-        <h3>Unified Diff</h3>
-        <pre class="yaml-pre">{drift.diff}</pre>
-      {/if}
+          <div class={inspectorTab === 'code' ? 'canvas-drawer-body code-body' : 'canvas-drawer-body'}>
+            {#if inspectorTab === 'edit'}
+              <div class="canvas-scope-switch">
+                <button
+                  class={editScope === 'job' ? 'btn btn-small active' : 'btn btn-small'}
+                  type="button"
+                  onclick={() => {
+                    editScope = 'job';
+                  }}
+                >
+                  Job {selectedJob ? `(${selectedJob.id})` : ''}
+                </button>
+                <button
+                  class={editScope === 'workflow' ? 'btn btn-small active' : 'btn btn-small'}
+                  type="button"
+                  onclick={() => {
+                    editScope = 'workflow';
+                  }}
+                >
+                  Workflow
+                </button>
+              </div>
 
-      {#if compiledYAML}
-        <h3>Compiled YAML {compiledHash ? `(${compiledHash.slice(0, 18)}…)` : ''}</h3>
-        <pre class="yaml-pre">{compiledYAML}</pre>
+              {#if editScope === 'workflow'}
+                <div class="drawer-section">
+                  <label class="field">
+                    <span>Workflow name</span>
+                    <input class="input" type="text" disabled={!canEdit} bind:value={ir.name} />
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" disabled={!canEdit} bind:checked={ir.button_ready} />
+                    <span>Button-ready (<span class="mono">workflow_dispatch</span> + <span class="mono">request_id</span> + concurrency)</span>
+                  </label>
+                </div>
+
+                <div class="drawer-section">
+                  <div class="drawer-section-head">
+                    <h4>Jobs ({ir.jobs.length})</h4>
+                  </div>
+                  <div class="drawer-job-list">
+                    {#each ir.jobs as job}
+                      <button
+                        class={job.id === selectedJobId ? 'drawer-job-item active' : 'drawer-job-item'}
+                        type="button"
+                        onclick={() => {
+                          selectedJobId = job.id;
+                          editScope = 'job';
+                          expandedStepIdx = 0;
+                        }}
+                      >
+                        <span class="mono">{job.id}</span>
+                        <span class="sub">{job.name || job.id}</span>
+                      </button>
+                    {/each}
+                  </div>
+                </div>
+              {:else if selectedJob}
+                <div class="drawer-section-head">
+                  <h3>Job <span class="mono">{selectedJob.id}</span></h3>
+                  {#if ir.jobs.length > 1}
+                    <button
+                      class="btn btn-small btn-danger-text"
+                      type="button"
+                      disabled={!canEdit}
+                      onclick={removeSelectedJob}
+                    >
+                      <Trash2 size={13} /> Remove
+                    </button>
+                  {/if}
+                </div>
+
+                <label class="field">
+                  <span>Display name</span>
+                  <input
+                    class="input"
+                    type="text"
+                    disabled={!canEdit}
+                    value={selectedJob.name || ''}
+                    oninput={(e) => patchJob(selectedJob.id, { name: e.currentTarget.value })}
+                  />
+                </label>
+
+                {#if selectedJob.kind === 'reusable_caller'}
+                  <label class="field">
+                    <span>Reusable workflow (40-char SHA pinned)</span>
+                    <input
+                      class="input mono"
+                      type="text"
+                      disabled={!canEdit}
+                      value={selectedJob.uses || ''}
+                      oninput={(e) => patchJob(selectedJob.id, { uses: e.currentTarget.value })}
+                    />
+                  </label>
+                {:else}
+                  <label class="field">
+                    <span>Runner</span>
+                    <select
+                      class="input"
+                      disabled={!canEdit}
+                      value={selectedJob.runs_on || 'ubuntu-latest'}
+                      onchange={(e) => patchJob(selectedJob.id, { runs_on: e.currentTarget.value })}
+                    >
+                      <option value="ubuntu-latest">ubuntu-latest</option>
+                      <option value="ubuntu-24.04">ubuntu-24.04</option>
+                      <option value="self-hosted">self-hosted</option>
+                    </select>
+                  </label>
+                {/if}
+
+                <div class="field">
+                  <span>Depends on (<span class="mono">needs</span>)</span>
+                  {#if selectedJob.needs && selectedJob.needs.length > 0}
+                    <div class="needs-chips">
+                      {#each selectedJob.needs as dep}
+                        <span class="needs-chip mono">
+                          {dep}
+                          {#if canEdit}
+                            <button
+                              type="button"
+                              aria-label={`Remove dependency ${dep}`}
+                              onclick={() => removeNeed(selectedJob.id, dep)}
+                            >
+                              <X size={12} />
+                            </button>
+                          {/if}
+                        </span>
+                      {/each}
+                    </div>
+                  {:else}
+                    <span class="hint">Parallel root job (stage 1). Drag from another job's right handle to connect.</span>
+                  {/if}
+                </div>
+
+                {#if selectedJob.kind === 'steps'}
+                  <div class="drawer-section-head">
+                    <h4>Steps ({selectedJob.steps?.length || 0})</h4>
+                    <button
+                      class="btn btn-small"
+                      type="button"
+                      disabled={!canEdit}
+                      onclick={() => addStep(selectedJob.id)}
+                    >
+                      <Plus size={13} /> Step
+                    </button>
+                  </div>
+
+                  <div class="step-list">
+                    {#each selectedJob.steps || [] as st, idx}
+                      {@const expanded = expandedStepIdx === idx}
+                      <div class="step-card">
+                        <div class="step-card-head">
+                          <button
+                            class="step-card-toggle"
+                            type="button"
+                            aria-expanded={expanded}
+                            onclick={() => {
+                              expandedStepIdx = expanded ? null : idx;
+                            }}
+                          >
+                            {#if expanded}
+                              <ChevronDown size={14} />
+                            {:else}
+                              <ChevronRight size={14} />
+                            {/if}
+                            <span class="step-num">#{idx + 1}</span>
+                            <span class="step-title">{st.name || (st.uses ? 'Action step' : 'Run command')}</span>
+                            <span class="tag">{st.uses !== undefined && st.uses !== '' ? 'uses' : 'run'}</span>
+                          </button>
+                          {#if canEdit && (selectedJob.steps?.length || 0) > 1}
+                            <button
+                              class="icon-button"
+                              type="button"
+                              aria-label={`Remove step ${idx + 1}`}
+                              onclick={() => removeStep(selectedJob.id, idx)}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          {/if}
+                        </div>
+                        {#if expanded}
+                          <div class="step-card-body">
+                            <label class="field">
+                              <span>Step name</span>
+                              <input
+                                class="input"
+                                type="text"
+                                disabled={!canEdit}
+                                value={st.name || ''}
+                                oninput={(e) => {
+                                  const steps = (selectedJob.steps || []).map((s, i) =>
+                                    i === idx ? { ...s, name: e.currentTarget.value } : s,
+                                  );
+                                  patchJob(selectedJob.id, { steps });
+                                }}
+                              />
+                            </label>
+                            {#if st.uses !== undefined && st.uses !== ''}
+                              <label class="field">
+                                <span>Uses (SHA pinned)</span>
+                                <input
+                                  class="input mono"
+                                  type="text"
+                                  disabled={!canEdit}
+                                  value={st.uses}
+                                  oninput={(e) => {
+                                    const steps = (selectedJob.steps || []).map((s, i) =>
+                                      i === idx ? { ...s, uses: e.currentTarget.value } : s,
+                                    );
+                                    patchJob(selectedJob.id, { steps });
+                                  }}
+                                />
+                              </label>
+                            {:else}
+                              <label class="field">
+                                <span>Run script</span>
+                                <textarea
+                                  class="input"
+                                  rows={3}
+                                  disabled={!canEdit}
+                                  value={st.run || ''}
+                                  oninput={(e) => {
+                                    const steps = (selectedJob.steps || []).map((s, i) =>
+                                      i === idx ? { ...s, run: e.currentTarget.value } : s,
+                                    );
+                                    patchJob(selectedJob.id, { steps });
+                                  }}
+                                ></textarea>
+                              </label>
+                            {/if}
+                          </div>
+                        {/if}
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+              {:else}
+                <p class="sub">Select a job node on the canvas to inspect or edit it.</p>
+              {/if}
+            {:else if inspectorTab === 'code'}
+              <div class="code-toolbar">
+                <div class="canvas-scope-switch">
+                  <button
+                    class={codeView === 'yaml' ? 'btn btn-small active' : 'btn btn-small'}
+                    type="button"
+                    onclick={() => {
+                      codeView = 'yaml';
+                    }}
+                  >
+                    Compiled YAML
+                  </button>
+                  <button
+                    class={codeView === 'diff' ? 'btn btn-small active' : 'btn btn-small'}
+                    type="button"
+                    onclick={() => {
+                      codeView = 'diff';
+                    }}
+                  >
+                    Diff {#if drift?.diff}<span class="status-dot warn"></span>{/if}
+                  </button>
+                </div>
+                <div class="code-toolbar-actions">
+                  <button
+                    class="btn btn-small"
+                    type="button"
+                    disabled={codeView === 'diff' ? !drift?.diff : !compiledYAML}
+                    onclick={copyActiveCode}
+                  >
+                    {#if copiedCode}
+                      <Check size={13} /> Copied
+                    {:else}
+                      <Copy size={13} /> Copy
+                    {/if}
+                  </button>
+                  <button class="btn btn-small" type="button" disabled={busy} onclick={compilePreview}>
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              {#if codeView === 'diff'}
+                {#if drift?.diff}
+                  <pre class="canvas-code-pre">{drift.diff}</pre>
+                {:else}
+                  <div class="code-empty">
+                    <p class="sub">No unified diff available. Click Compile to compare with GitHub.</p>
+                    <button class="btn btn-small" type="button" disabled={busy} onclick={compilePreview}>
+                      Compile &amp; Diff
+                    </button>
+                  </div>
+                {/if}
+              {:else if compiledYAML}
+                {#if compiledHash}
+                  <div class="code-meta sub mono">hash: {compiledHash.slice(0, 24)}…</div>
+                {/if}
+                <pre class="canvas-code-pre">{compiledYAML}</pre>
+              {:else}
+                <div class="code-empty">
+                  <p class="sub">No compiled YAML preview yet.</p>
+                  <button class="btn btn-small btn-primary" type="button" disabled={busy} onclick={compilePreview}>
+                    Compile &amp; Preview YAML
+                  </button>
+                </div>
+              {/if}
+            {:else}
+              {#if readiness}
+                <div class={readiness.ready ? 'check-card check-ok' : 'check-card check-warn'}>
+                  <div class="check-card-title">
+                    {#if readiness.ready}
+                      <CheckCircle2 size={15} /> Repo Guardrails Ready (<span class="mono">{readiness.default_branch}</span>)
+                    {:else}
+                      <ShieldAlert size={15} /> Repo Readiness Warnings (<span class="mono">{readiness.default_branch}</span>)
+                    {/if}
+                  </div>
+                  {#if readiness.ready}
+                    <p class="sub">Branch Protection and CODEOWNERS cover workflow paths.</p>
+                  {:else}
+                    <ul class="check-list">
+                      {#each readiness.warnings as w}
+                        <li>{w}</li>
+                      {/each}
+                    </ul>
+                    {#if !readiness.codeowners_covers_workflows}
+                      <button
+                        class="btn btn-small"
+                        type="button"
+                        disabled={busy || !canEdit}
+                        onclick={bootstrapGuardrails}
+                      >
+                        Bootstrap Guardrails PR (.github/CODEOWNERS)
+                      </button>
+                    {/if}
+                    {#if isAdmin}
+                      <label class="check">
+                        <input type="checkbox" bind:checked={confirmGuardrails} />
+                        <span>Admin override: open PR despite missing guardrails</span>
+                      </label>
+                    {/if}
+                  {/if}
+                </div>
+              {/if}
+
+              {#if isDrifted && drift}
+                <div class="check-card check-danger">
+                  <div class="check-card-title">
+                    <AlertTriangle size={15} /> Manual Drift Detected on GitHub
+                  </div>
+                  <p class="sub">
+                    GitHub's file differs from compiled IR (<span class="mono">{drift.expected_hash.slice(0, 18)}</span>).
+                  </p>
+                  {#if drift.diff}
+                    <button
+                      class="btn btn-small"
+                      type="button"
+                      onclick={() => {
+                        inspectorTab = 'code';
+                        codeView = 'diff';
+                      }}
+                    >
+                      View Unified Diff
+                    </button>
+                  {/if}
+                  <label class="check">
+                    <input type="checkbox" disabled={!canEdit} bind:checked={overwriteDrift} />
+                    <span>Confirm overwriting manual edits on GitHub via PR</span>
+                  </label>
+                </div>
+              {/if}
+
+              {#if isLegacy && selectedView?.inspection}
+                <div class="check-card check-warn">
+                  <div class="check-card-title">Legacy Unmanaged Workflow</div>
+                  <p class="sub">
+                    Imported {selectedView.inspection.jobs_count} job(s) into an editable IR draft. Save or open PR to bring it under IR management.
+                  </p>
+                </div>
+              {/if}
+
+              <div class="check-card">
+                <div class="check-card-title">
+                  Lint &amp; Security Findings ({lintFindings.length})
+                </div>
+                {#if lintFindings.length > 0}
+                  <ul class="gate-list">
+                    {#each lintFindings as f}
+                      <li>line {f.line}: [{f.rule}] {f.message}</li>
+                    {/each}
+                  </ul>
+                {:else}
+                  <p class="sub check-ok-inline">
+                    <CheckCircle2 size={14} /> No lint or security findings.
+                  </p>
+                {/if}
+              </div>
+            {/if}
+          </div>
+        </aside>
       {/if}
-    </section>
+    {/if}
+  </div>
+</div>
+
+{#if newModalOpen}
+  <div
+    class="canvas-modal-backdrop"
+    role="presentation"
+    onclick={() => {
+      newModalOpen = false;
+    }}
+  ></div>
+  <div class="canvas-modal" role="dialog" aria-modal="true" aria-labelledby="new-wf-title">
+    <div class="canvas-modal-head">
+      <h2 id="new-wf-title">New Workflow IR</h2>
+      <button
+        class="icon-button"
+        type="button"
+        aria-label="Close modal"
+        onclick={() => {
+          newModalOpen = false;
+        }}
+      >
+        <X size={16} />
+      </button>
+    </div>
+    <form onsubmit={addNewWorkflow}>
+      <label class="field">
+        <span>Workflow file name</span>
+        <input
+          bind:this={newFileInput}
+          class="input"
+          type="text"
+          placeholder="deploy-prod.yml"
+          required
+          bind:value={newFileName}
+        />
+        <span class="hint">Saved under <span class="mono">.github/workflows/</span> when opening a PR.</span>
+      </label>
+      <div class="dialog-actions">
+        <button
+          class="btn"
+          type="button"
+          onclick={() => {
+            newModalOpen = false;
+          }}
+        >
+          Cancel
+        </button>
+        <button class="btn btn-primary" type="submit" disabled={!newFileName.trim()}>Create IR</button>
+      </div>
+    </form>
   </div>
 {/if}
