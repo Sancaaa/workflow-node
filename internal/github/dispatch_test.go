@@ -12,6 +12,7 @@ import (
 )
 
 func TestDispatchPostsTheRefAndInputsAndIsNeverCached(t *testing.T) {
+	t.Parallel()
 	var bodies []string
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
@@ -57,6 +58,7 @@ func TestDispatchPostsTheRefAndInputsAndIsNeverCached(t *testing.T) {
 }
 
 func TestDispatchFailuresAreSaidInPlainWords(t *testing.T) {
+	t.Parallel()
 	status := http.StatusUnprocessableEntity
 	message := `Unexpected inputs provided: ["request_id"]`
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +113,7 @@ func TestDispatchFailuresAreSaidInPlainWords(t *testing.T) {
 }
 
 func TestGetFreshAsksAgainSoonerThanGetDoes(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	c, now := newTestClient(t, f)
 
@@ -133,6 +136,7 @@ func TestGetFreshAsksAgainSoonerThanGetDoes(t *testing.T) {
 }
 
 func TestDispatchRunsAndGetRunAndWorkflowText(t *testing.T) {
+	t.Parallel()
 	yaml := "on:\n  workflow_dispatch:\n    inputs:\n      request_id:\n        required: false\n"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {

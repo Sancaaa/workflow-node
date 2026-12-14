@@ -8,6 +8,7 @@ import (
 )
 
 func TestAllBuiltInTemplatesCompileWithActionlintAndSecurityRules(t *testing.T) {
+	t.Parallel()
 	tpls := workflow.BuiltInTemplates()
 	if len(tpls) < 7 {
 		t.Fatalf("BuiltInTemplates() returned %d templates, want >= 7", len(tpls))

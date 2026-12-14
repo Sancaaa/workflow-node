@@ -213,6 +213,7 @@ var requestIDPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
 // "Deploy staging pressed by an operator starts the run, the card shows it
 // running and then a tick, and History links that press to that run."
 func TestAnOperatorPressesAnOperatorButtonAndTheRunIsFound(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	staging := e.button(stagingButton())
 	e.setRunStatus("queued")
@@ -292,6 +293,7 @@ func TestAnOperatorPressesAnOperatorButtonAndTheRunIsFound(t *testing.T) {
 
 // "An operator cannot press Deploy production (403, in History)."
 func TestAnOperatorCannotPressAnAdminButton(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	production := e.button(productionButton())
 
@@ -327,6 +329,7 @@ func TestAnOperatorCannotPressAnAdminButton(t *testing.T) {
 
 // "Pressing twice quickly starts one run."
 func TestPressingTwiceQuicklySendsOneDispatch(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	e.fake.noRunName = true // so the first press stays "dispatched" until the finder gives up
 	staging := e.button(stagingButton())
@@ -348,6 +351,7 @@ func TestPressingTwiceQuicklySendsOneDispatch(t *testing.T) {
 
 // "A workflow whose run-name lacks the id ends as run not found with the hint."
 func TestARunNameWithoutTheIdEndsAsNotFound(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	e.fake.noRunName = true
 	staging := e.button(stagingButton())
@@ -395,6 +399,7 @@ func (e *buttonEnv) waitTwoEnded(buttonID int) {
 }
 
 func TestAskedInputsAndStrongConfirmAreCheckedOnTheServer(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	release := e.button(releaseButton())
 	production := e.button(productionButton())
@@ -452,6 +457,7 @@ func TestAskedInputsAndStrongConfirmAreCheckedOnTheServer(t *testing.T) {
 }
 
 func TestGitHubRefusingTheDispatchIsRecordedAsFailed(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	staging := e.button(stagingButton())
 	e.fake.mu.Lock()
@@ -495,6 +501,7 @@ func TestGitHubRefusingTheDispatchIsRecordedAsFailed(t *testing.T) {
 }
 
 func TestButtonEditorValidatesAndWarns(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	tooMany := []map[string]any{}
 	for i := 0; i < 10; i++ {
@@ -640,6 +647,7 @@ func idOfButton(t *testing.T, body []byte) int {
 // The routes of FN3 against the roles, on top of the walk over the whole route
 // table in server_test.go.
 func TestButtonRoutesAndTheirRoles(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	id := e.button(stagingButton())
 
@@ -672,6 +680,7 @@ func TestButtonRoutesAndTheirRoles(t *testing.T) {
 }
 
 func TestCanPress(t *testing.T) {
+	t.Parallel()
 	user := func(role string, disabled bool) store.User { return store.User{Role: role, Disabled: disabled} }
 	button := func(role string) store.Button { return store.Button{Role: role} }
 	cases := []struct {
@@ -701,6 +710,7 @@ func TestCanPress(t *testing.T) {
 // "At server start, leftover dispatched rows become not_found": what was
 // following them died with the old process.
 func TestDispatchesLeftOverFromAnEarlierRunAreExpiredAtStart(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	d, err := store.CreateDispatchUnlessBusy(a.db, store.Dispatch{
 		ButtonID: 1, AppID: 1, UserID: 1, Username: "otto", RequestID: "0123456789abcdef", Ref: "main",

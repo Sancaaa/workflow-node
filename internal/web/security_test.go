@@ -14,6 +14,7 @@ import (
 )
 
 func TestSameOrigin(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		method     string
@@ -58,6 +59,7 @@ func TestSameOrigin(t *testing.T) {
 // The wrapper around the whole mux: its headers on every answer, its refusal of
 // cross-site changes, and the 401 of the API behind it for somebody not logged in.
 func TestSecureWrapsTheMux(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	handler := Secure(app.mux)
 
@@ -114,6 +116,7 @@ func TestSecureWrapsTheMux(t *testing.T) {
 // FN0's check stays in front of the login: a logged-in admin's browser, driven
 // by another website, changes nothing. Every change in the route table is tried.
 func TestEveryChangeIsRefusedWhenAnotherSiteSendsIt(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	_, admin := app.user("ada", store.RoleAdmin)
 	handler := Secure(app.mux)

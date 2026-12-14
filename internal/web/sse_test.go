@@ -13,6 +13,7 @@ import (
 )
 
 func TestSSEStreamsReadyHeartbeatAndSlowsPolling(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	a.s.ssePingEvery = 20 * time.Millisecond
 	_, viewer := a.user("vera", store.RoleViewer)
@@ -77,7 +78,7 @@ func TestSSEStreamsReadyHeartbeatAndSlowsPolling(t *testing.T) {
 	// Give handler a moment to unsubscribe on disconnect.
 	deadline := time.Now().Add(300 * time.Millisecond)
 	for time.Now().Before(deadline) && a.s.sse.count() > 0 {
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(2 * time.Millisecond)
 	}
 	if got := a.s.refreshSeconds(); got != refreshNormal {
 		t.Errorf("refreshSeconds after SSE closed = %d, want %d", got, refreshNormal)
@@ -85,6 +86,7 @@ func TestSSEStreamsReadyHeartbeatAndSlowsPolling(t *testing.T) {
 }
 
 func TestMetricsScopingAndFeedCursor(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, viewer := a.user("vera", store.RoleViewer)
 	_, admin := a.user("ada", store.RoleAdmin)

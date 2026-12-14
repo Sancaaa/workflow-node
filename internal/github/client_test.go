@@ -47,6 +47,7 @@ func newTestClient(t *testing.T, f *fakeGitHub) (*Client, *time.Time) {
 }
 
 func TestGetSendsTheHeadersGitHubNeeds(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	c, _ := newTestClient(t, f)
 
@@ -73,6 +74,7 @@ func TestGetSendsTheHeadersGitHubNeeds(t *testing.T) {
 }
 
 func TestAnswerYoungerThanTenSecondsComesFromMemory(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"v1"`)
 		_, _ = w.Write([]byte(`{"n":1}`))
@@ -105,6 +107,7 @@ func TestAnswerYoungerThanTenSecondsComesFromMemory(t *testing.T) {
 }
 
 func TestETagGives304ServedFromTheStoredBody(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("If-None-Match") == `"v1"` {
 			w.WriteHeader(http.StatusNotModified)
@@ -136,6 +139,7 @@ func TestETagGives304ServedFromTheStoredBody(t *testing.T) {
 }
 
 func TestCacheIsPerAccountAndClearedWhenTheTokenChanges(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		// Each token sees a different body.
 		w.Header().Set("ETag", `"e"`)
@@ -184,6 +188,7 @@ func TestCacheIsPerAccountAndClearedWhenTheTokenChanges(t *testing.T) {
 }
 
 func TestErrorsAreSaidInPlainWords(t *testing.T) {
+	t.Parallel()
 	status := http.StatusOK
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if status == http.StatusForbidden && r.URL.Query().Get("limit") == "1" {
@@ -238,6 +243,7 @@ func TestErrorsAreSaidInPlainWords(t *testing.T) {
 }
 
 func TestAnAnswerOverTheCapIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(strings.Repeat("x", 100)))
 	})
@@ -255,6 +261,7 @@ func TestAnAnswerOverTheCapIsRefused(t *testing.T) {
 }
 
 func TestTheExpiryAndTheRateLimitAreRemembered(t *testing.T) {
+	t.Parallel()
 	expires := "2026-12-20 08:00:00 UTC"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if expires != "" {
@@ -299,6 +306,7 @@ func TestTheExpiryAndTheRateLimitAreRemembered(t *testing.T) {
 }
 
 func TestLowRateBelowTenPercent(t *testing.T) {
+	t.Parallel()
 	remaining := "499"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Limit", "5000")
@@ -320,6 +328,7 @@ func TestLowRateBelowTenPercent(t *testing.T) {
 }
 
 func TestParseExpiryIsLenient(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{"2026-12-20 08:00:00 UTC", "2026-12-20 08:00:00 +0000", "2026-12-20T08:00:00Z", "2026-12-20 08:00:00", " 2026-12-20 "} {
 		got, ok := ParseExpiry(raw)
 		if !ok || got.Year() != 2026 || got.Month() != 12 || got.Day() != 20 {
@@ -332,6 +341,7 @@ func TestParseExpiryIsLenient(t *testing.T) {
 }
 
 func TestTokenFileIsPrivateAndTheNameIsChecked(t *testing.T) {
+	t.Parallel()
 	c := NewClient(filepath.Join(t.TempDir(), "secrets"))
 	if err := c.SaveToken("Octo", fakeToken); err != nil {
 		t.Fatal(err)
@@ -379,6 +389,7 @@ func TestTokenFileIsPrivateAndTheNameIsChecked(t *testing.T) {
 }
 
 func TestValidNames(t *testing.T) {
+	t.Parallel()
 	for _, ok := range []string{"a", "octo-cat", "Octo123", strings.Repeat("a", 39)} {
 		if !ValidLogin(ok) {
 			t.Errorf("login %q refused", ok)

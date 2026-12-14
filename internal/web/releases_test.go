@@ -14,6 +14,7 @@ import (
 // The card shows the newest published release without its notes; the App page
 // lists them with the notes. The draft is in neither.
 func TestReleasesShowOnTheCardAndTheAppPage(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 
 	rec := e.a.do("GET", "/api/apps", e.viewer, nil)
@@ -144,6 +145,7 @@ func TestAViewerIsRedirectedToGitHubForADownload(t *testing.T) {
 }
 
 func TestDownloadsAreRefusedAndTheRefusalsAreInHistory(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	want(t, e.a.do("POST", "/api/apps", e.admin, map[string]any{"repo": "octo/api"}), http.StatusCreated) // app 2
 

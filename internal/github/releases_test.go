@@ -10,6 +10,7 @@ import (
 const goodDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func TestReleasesSkipDraftsKeepDigestsCutNotesAndBlankForeignLinks(t *testing.T) {
+	t.Parallel()
 	longNotes := strings.Repeat("é", maxNotes+50)
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[
@@ -58,6 +59,7 @@ func TestReleasesSkipDraftsKeepDigestsCutNotesAndBlankForeignLinks(t *testing.T)
 }
 
 func TestAssetLocationDoesNotFollowTheRedirectAndAsksForOctetStream(t *testing.T) {
+	t.Parallel()
 	signed := "https://objects.githubusercontent.com/file?X-Amz-Signature=SECRET"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", signed)
@@ -80,6 +82,7 @@ func TestAssetLocationDoesNotFollowTheRedirectAndAsksForOctetStream(t *testing.T
 }
 
 func TestAssetLocationRefusesWhatIsNotAGitHubAddress(t *testing.T) {
+	t.Parallel()
 	for _, location := range []string{
 		"https://evil.example/file",
 		"https://github.com.evil.example/file",
@@ -116,6 +119,7 @@ func TestAssetLocationRefusesWhatIsNotAGitHubAddress(t *testing.T) {
 }
 
 func TestAssetLocationRefusesABodyAnswer(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("the whole apk")) })
 	c, _ := newTestClient(t, f)
 	got, err := c.AssetLocation("octo", "octo", "shop", 5)
@@ -126,6 +130,7 @@ func TestAssetLocationRefusesABodyAnswer(t *testing.T) {
 }
 
 func TestAssetNameChecksTheIDAndPassesA404On(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/octo/shop/releases/assets/5" {
 			_, _ = w.Write([]byte(`{"id":5,"name":"shop.apk"}`))

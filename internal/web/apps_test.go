@@ -281,6 +281,7 @@ func idOf(t *testing.T, rec *httptest.ResponseRecorder) int {
 // in server_test.go; this one names the new routes, so removing one from the
 // table, or giving it a lower role, fails here.
 func TestGitHubRoutesNeedAnAdminButAnyoneMayRead(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, viewer := a.user("vera", store.RoleViewer)
 	_, operator := a.user("otto", store.RoleOperator)
@@ -312,6 +313,7 @@ func TestGitHubRoutesNeedAnAdminButAnyoneMayRead(t *testing.T) {
 }
 
 func TestAccountsAppsAndTheOverview(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	fake := a.useFakeGitHub()
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
@@ -492,6 +494,7 @@ func TestAccountsAppsAndTheOverview(t *testing.T) {
 }
 
 func TestSlowRefreshWhenTheRateLimitIsLow(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	fake := a.useFakeGitHub()
 	fake.remaining = "400" // of 5000: under 10 %
@@ -510,6 +513,7 @@ func TestSlowRefreshWhenTheRateLimitIsLow(t *testing.T) {
 // GitHub saying 401 must not look like our own session ending: the page signs
 // the person out on a 401.
 func TestGitHubFailuresAreNeverA401ForTheBrowser(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	fake := a.useFakeGitHub()
 	_, admin := a.user("ada", store.RoleAdmin)

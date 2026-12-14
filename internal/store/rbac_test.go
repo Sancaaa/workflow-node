@@ -7,6 +7,7 @@ import (
 )
 
 func TestUserAppRolesAndGlobalFallback(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	acc, err := CreateAccount(db, "Sancaaa")
@@ -73,6 +74,7 @@ func TestUserAppRolesAndGlobalFallback(t *testing.T) {
 }
 
 func TestFreezeSettingsAndButtonEnvScope(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	st, err := GetFreeze(db)

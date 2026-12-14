@@ -162,6 +162,7 @@ func refusedWith(t *testing.T, err error, part string) {
 }
 
 func TestAGoodSummaryIsReadOnceAndThenAnsweredFromMemory(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, zipOf(t, map[string]string{"summary.json": summaryText("gitleaks")}))
 
 	sum, found, err := e.read()
@@ -211,6 +212,7 @@ func TestAGoodSummaryIsReadOnceAndThenAnsweredFromMemory(t *testing.T) {
 }
 
 func TestTheStorageGetsNoTokenButTheAPIDoes(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, zipOf(t, map[string]string{"summary.json": summaryText("gitleaks")}))
 	if _, _, err := e.read(); err != nil {
 		t.Fatal(err)
@@ -226,6 +228,7 @@ func TestTheStorageGetsNoTokenButTheAPIDoes(t *testing.T) {
 }
 
 func TestNoArtifactAndAnExpiredOneAreNone(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, zipOf(t, map[string]string{"summary.json": summaryText("gitleaks")}))
 
 	e.set(func() { e.noArtifact = true })
@@ -243,6 +246,7 @@ func TestNoArtifactAndAnExpiredOneAreNone(t *testing.T) {
 }
 
 func TestAnArtifactThatIsTooBigIsNotDownloaded(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, zipOf(t, map[string]string{"summary.json": summaryText("gitleaks")}))
 	e.set(func() { e.declared = 2 << 20 })
 
@@ -257,6 +261,7 @@ func TestAnArtifactThatIsTooBigIsNotDownloaded(t *testing.T) {
 }
 
 func TestABodyThatIsBiggerThanTheListSaidIsRefusedAndRemembered(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, bytes.Repeat([]byte{'x'}, maxSummaryZip+10))
 	e.set(func() { e.declared = 100 }) // the list lies
 
@@ -275,6 +280,7 @@ func TestABodyThatIsBiggerThanTheListSaidIsRefusedAndRemembered(t *testing.T) {
 }
 
 func TestAddressesThatAreNotHTTPSAreNotFollowed(t *testing.T) {
+	t.Parallel()
 	e := newArtifactEnv(t, zipOf(t, map[string]string{"summary.json": summaryText("gitleaks")}))
 
 	for _, location := range []string{
@@ -300,6 +306,7 @@ func TestAddressesThatAreNotHTTPSAreNotFollowed(t *testing.T) {
 }
 
 func TestASummaryThatIsNotTheDocumentedFormatIsRefused(t *testing.T) {
+	t.Parallel()
 	good := summaryText("gitleaks")
 	cases := []struct {
 		name  string

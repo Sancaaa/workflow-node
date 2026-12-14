@@ -23,6 +23,7 @@ func meLinks(t *testing.T, a *testApp, cookie *http.Cookie) map[string]string {
 }
 
 func TestAdminSavesDashboardLinks(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, admin := a.user("ada", store.RoleAdmin)
 
@@ -55,6 +56,7 @@ func TestAdminSavesDashboardLinks(t *testing.T) {
 }
 
 func TestDashboardLinkMustBeHTTPS(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, admin := a.user("ada", store.RoleAdmin)
 
@@ -71,6 +73,7 @@ func TestDashboardLinkMustBeHTTPS(t *testing.T) {
 }
 
 func TestDashboardLinksNeedEveryKey(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, admin := a.user("ada", store.RoleAdmin)
 
@@ -87,6 +90,7 @@ func TestDashboardLinksNeedEveryKey(t *testing.T) {
 }
 
 func TestOperatorCannotSaveDashboardLinks(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, operator := a.user("otto", store.RoleOperator)
 

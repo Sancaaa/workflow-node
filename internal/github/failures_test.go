@@ -49,6 +49,7 @@ func onlyJobsAndAnnotations(t *testing.T, f *fakeGitHub) {
 }
 
 func TestRunFailureGivesChipsAndTheFirstRealErrorLine(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, failureJobs, `[
 		{"annotation_level":"failure","message":"Process completed with exit code 1."},
 		{"annotation_level":"notice","message":"a notice"},
@@ -88,6 +89,7 @@ func TestRunFailureGivesChipsAndTheFirstRealErrorLine(t *testing.T) {
 }
 
 func TestRunFailureUsesTheGenericLineWhenItIsTheOnlyOne(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, failureJobs, `[
 		{"annotation_level":"failure","message":"Process completed with exit code 1."},
 		{"annotation_level":"warning","message":"Node 16 is old"}]`)
@@ -103,6 +105,7 @@ func TestRunFailureUsesTheGenericLineWhenItIsTheOnlyOne(t *testing.T) {
 }
 
 func TestRunFailureWithNoFailureAnnotationHasNoMessage(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, failureJobs, `[{"annotation_level":"notice","message":"hello"}]`)
 	c, _ := newTestClient(t, f)
 
@@ -113,6 +116,7 @@ func TestRunFailureWithNoFailureAnnotationHasNoMessage(t *testing.T) {
 }
 
 func TestRunFailureCutsTheMessageTo300Characters(t *testing.T) {
+	t.Parallel()
 	long, _ := json.Marshal(strings.Repeat("é", 400) + "\nsecond line")
 	f := failureFake(t, failureJobs, `[{"annotation_level":"failure","message":`+string(long)+`}]`)
 	c, _ := newTestClient(t, f)
@@ -128,6 +132,7 @@ func TestRunFailureCutsTheMessageTo300Characters(t *testing.T) {
 }
 
 func TestRunFailureWithNoFailedJobAsksForNoAnnotations(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, `{"jobs":[{"id":1,"name":"test","status":"completed","conclusion":"cancelled","html_url":""}]}`, `[]`)
 	c, _ := newTestClient(t, f)
 
@@ -141,6 +146,7 @@ func TestRunFailureWithNoFailedJobAsksForNoAnnotations(t *testing.T) {
 }
 
 func TestRunFailureIsRememberedPerRunAndAttempt(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, failureJobs, `[{"annotation_level":"failure","message":"boom"}]`)
 	c, now := newTestClient(t, f)
 
@@ -173,6 +179,7 @@ func TestRunFailureIsRememberedPerRunAndAttempt(t *testing.T) {
 }
 
 func TestRunFailureStartsAgainWhenTheMemoryIsFull(t *testing.T) {
+	t.Parallel()
 	f := failureFake(t, failureJobs, `[]`)
 	c, _ := newTestClient(t, f)
 	for i := 0; i < maxFailures; i++ {
@@ -188,6 +195,7 @@ func TestRunFailureStartsAgainWhenTheMemoryIsFull(t *testing.T) {
 }
 
 func TestRunFailureTurnsA403OnAnnotationsIntoAHintAndDoesNotRememberIt(t *testing.T) {
+	t.Parallel()
 	allowed := false
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -233,6 +241,7 @@ func TestRunFailureTurnsA403OnAnnotationsIntoAHintAndDoesNotRememberIt(t *testin
 }
 
 func TestRunFailureKeepsTheRateLimitAnErrorAndOtherFailures(t *testing.T) {
+	t.Parallel()
 	status, remaining := http.StatusForbidden, "0"
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/jobs") {
@@ -258,6 +267,7 @@ func TestRunFailureKeepsTheRateLimitAnErrorAndOtherFailures(t *testing.T) {
 }
 
 func TestRunFailureReturnsTheErrorOfTheJobsCall(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) })
 	c, _ := newTestClient(t, f)
 
@@ -269,6 +279,7 @@ func TestRunFailureReturnsTheErrorOfTheJobsCall(t *testing.T) {
 }
 
 func TestIsExitCodeLine(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{
 		"Process completed with exit code 1.":   true,
 		"Process completed with exit code 127.": true,

@@ -69,6 +69,7 @@ type secretsAnswer struct {
 }
 
 func TestSecretsIsForAdminsOnlyAndReadingWritesNothingToHistory(t *testing.T) {
+	t.Parallel()
 	e, f := newSecretsEnv(t)
 	f.body["shop"] = `{"total_count":0,"secrets":[]}`
 	f.body["api"] = `{"total_count":0,"secrets":[]}`
@@ -92,6 +93,7 @@ func TestSecretsIsForAdminsOnlyAndReadingWritesNothingToHistory(t *testing.T) {
 }
 
 func TestSecretsMarksOldOnesAndOneAppsFailureDoesNotFailTheOthers(t *testing.T) {
+	t.Parallel()
 	e, f := newSecretsEnv(t)
 	// "Now" is 2026-12-14 12:00 UTC: 181 days before is 2026-06-16, 179 days is 2026-06-18.
 	f.body["shop"] = `{"total_count":120,"secrets":[

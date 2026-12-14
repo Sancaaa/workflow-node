@@ -60,6 +60,7 @@ func sampleValidIR() *workflow.WorkflowIR {
 }
 
 func TestCompileDeterministicAndDriftDetection(t *testing.T) {
+	t.Parallel()
 	ir1 := sampleValidIR()
 	ir2 := sampleValidIR()
 	ir2.Layout = map[string]workflow.PosIR{"build": {X: 300, Y: 100}}
@@ -94,6 +95,7 @@ func TestCompileDeterministicAndDriftDetection(t *testing.T) {
 }
 
 func TestCompileRejectsUnsafeConstructs(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		mutate func(*workflow.WorkflowIR)
@@ -142,6 +144,7 @@ func TestCompileRejectsUnsafeConstructs(t *testing.T) {
 }
 
 func TestGuardrailsAndLegacyInspection(t *testing.T) {
+	t.Parallel()
 	r1 := workflow.BuildReadinessReport("main", false, 0, "", false)
 	if r1.Ready || len(r1.Warnings) != 2 {
 		t.Fatalf("unexpected readiness report: %+v", r1)

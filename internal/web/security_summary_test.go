@@ -159,6 +159,7 @@ type secAnswer struct {
 }
 
 func TestSecurityNeedsALoginButAnyRoleMaySeeItAndNothingIsWrittenToHistory(t *testing.T) {
+	t.Parallel()
 	e, _ := newSecEnv(t)
 	want(t, e.a.do("GET", "/api/security", nil, nil), http.StatusUnauthorized)
 	want(t, e.a.do("GET", "/api/security", &http.Cookie{Name: sessionCookie, Value: "forged"}, nil), http.StatusUnauthorized)

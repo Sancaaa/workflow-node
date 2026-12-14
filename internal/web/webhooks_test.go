@@ -41,6 +41,7 @@ func testRSAPEM(t *testing.T) string {
 }
 
 func TestWebhookRejectsMissingOrInvalidSignatureAndPreservesSecure(t *testing.T) {
+	t.Parallel()
 	a := newTestApp(t)
 	_, admin := a.user("ada", store.RoleAdmin)
 
@@ -212,16 +213,13 @@ func TestWebhookCorrelatesDispatchInvalidatesCacheFeedsFailureAndHidesSecrets(t 
 	a.s.Handler(a.mux).ServeHTTP(recStart, reqStart)
 	want(t, recStart, http.StatusOK)
 
-	// Wait briefly for findRun goroutine to observe finished dispatch and exit cleanly.
-	time.Sleep(25 * time.Millisecond)
-
-	updatedDispatch, err := store.GetDispatch(a.db, last[btn.ID].ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updatedDispatch.State != store.DispatchFound || updatedDispatch.RunID != 8888 {
-		t.Fatalf("dispatch after webhook = %+v, want state=found run_id=8888", updatedDispatch)
-	}
+	// Poll briefly for findRun goroutine to observe finished dispatch and exit cleanly.
+	var updatedDispatch store.Dispatch
+	waitFor(t, "dispatch correlated by webhook", func() bool {
+		var derr error
+		updatedDispatch, derr = store.GetDispatch(a.db, last[btn.ID].ID)
+		return derr == nil && updatedDispatch.State == store.DispatchFound && updatedDispatch.RunID == 8888
+	})
 
 	// Cache was invalidated -> next Get hits mock GitHub again.
 	callsAtWebhook := runsCalls.Load()

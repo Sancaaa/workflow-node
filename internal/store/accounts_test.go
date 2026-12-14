@@ -7,6 +7,7 @@ import (
 )
 
 func TestAccountAuthAndWebhookFields(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	if v := schemaVersion(t, db); v != 18 {
@@ -60,6 +61,7 @@ func TestAccountAuthAndWebhookFields(t *testing.T) {
 }
 
 func TestDispatchTryFinishAndPendingLookup(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	acc, err := CreateAccount(db, "Sancaaa")

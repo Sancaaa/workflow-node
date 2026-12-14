@@ -6,6 +6,7 @@ import (
 )
 
 func TestLatestPerWorkflowKeepsTheNewestOfEach(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"total_count":4,"workflow_runs":[
 			{"id":4,"name":"Test","workflow_id":10,"status":"in_progress","conclusion":null,"head_branch":"main","html_url":"https://github.com/octo/shop/actions/runs/4","created_at":"2026-12-03T10:00:00Z"},
@@ -40,6 +41,7 @@ func TestLatestPerWorkflowKeepsTheNewestOfEach(t *testing.T) {
 }
 
 func TestRunsChoosesTheAddressByWorkflowAndBranch(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"workflow_runs":[]}`)) })
 	c, _ := newTestClient(t, f)
 
@@ -55,6 +57,7 @@ func TestRunsChoosesTheAddressByWorkflowAndBranch(t *testing.T) {
 }
 
 func TestRepoAndWorkflowsAreReadAndPartsAreEscaped(t *testing.T) {
+	t.Parallel()
 	f := newFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/octo/shop" {
 			_, _ = w.Write([]byte(`{"full_name":"octo/shop","default_branch":"trunk"}`))

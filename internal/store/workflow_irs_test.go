@@ -7,6 +7,7 @@ import (
 )
 
 func TestWorkflowIRStoreCRUD(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	acc, _ := CreateAccount(db, "Sancaaa")

@@ -7,6 +7,7 @@ import (
 )
 
 func TestOpenBaoMappingsAndConfigStore(t *testing.T) {
+	t.Parallel()
 	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	cfg, err := GetOpenBaoConfig(db)

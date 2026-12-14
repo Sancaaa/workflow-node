@@ -33,6 +33,7 @@ func releasesOfTags(tags ...string) []github.Release {
 }
 
 func TestParseDeploy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		title       string
 		env, ver    string
@@ -80,6 +81,7 @@ func TestParseDeploy(t *testing.T) {
 }
 
 func TestTheNewestSuccessfulDeployOfAnEnvironmentWins(t *testing.T) {
+	t.Parallel()
 	a, b, c := hexSHA(1), hexSHA(2), hexSHA(3)
 	// Not in order, on purpose: the newest is by created_at.
 	runs := []github.Run{
@@ -123,6 +125,7 @@ func TestTheNewestSuccessfulDeployOfAnEnvironmentWins(t *testing.T) {
 }
 
 func TestBehindIgnoresOneLeadingV(t *testing.T) {
+	t.Parallel()
 	runs := []github.Run{
 		testRun(1, "Deploy", "deploy production 1.0.2 x", "completed", "success", "main", hexSHA(1), "2026-12-04T08:00:00Z"),
 	}
@@ -138,6 +141,7 @@ func TestBehindIgnoresOneLeadingV(t *testing.T) {
 }
 
 func TestUnknownDeploysAreCountedAndNeverGuessed(t *testing.T) {
+	t.Parallel()
 	runs := []github.Run{
 		testRun(1, "Deploy", "Deploy staging 0123456789abcdef", "completed", "success", "main", hexSHA(1), "2026-12-04T08:00:00Z"),
 		testRun(2, "Deploy", "deploy production", "completed", "success", "main", hexSHA(1), "2026-12-04T09:00:00Z"),
@@ -180,6 +184,7 @@ func versionRuns() string {
 }
 
 func TestTheVersionsRouteNeedsALoginAndAnswersAViewer(t *testing.T) {
+	t.Parallel()
 	e := newButtonEnv(t)
 	e.fake.mu.Lock()
 	e.fake.runsJSON = versionRuns()
@@ -230,6 +235,7 @@ func TestTheVersionsRouteNeedsALoginAndAnswersAViewer(t *testing.T) {
 }
 
 func TestTheCardShowsTheEnvironmentsAndSurvivesAFailedRunListRead(t *testing.T) {
+	t.Parallel()
 	type card struct {
 		Error        string     `json:"error"`
 		Runs         []struct{} `json:"runs"`

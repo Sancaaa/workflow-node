@@ -13,6 +13,11 @@ import (
 
 func openTestDB(t *testing.T, path string) *sql.DB {
 	t.Helper()
+	return OpenTestDB(t, path)
+}
+
+func openFreshTestDB(t *testing.T, path string) *sql.DB {
+	t.Helper()
 	db, err := OpenDB(path)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +46,7 @@ func withMigrations(t *testing.T, list []string) {
 }
 
 func TestNewDatabaseIsAtTheLatestVersion(t *testing.T) {
-	db := openTestDB(t, filepath.Join(t.TempDir(), DBFile))
+	db := openFreshTestDB(t, filepath.Join(t.TempDir(), DBFile))
 
 	if got := schemaVersion(t, db); got != len(migrations) {
 		t.Errorf("schema version = %d, want %d", got, len(migrations))
@@ -82,7 +87,7 @@ func TestMigrationsRunOnceAndAnOldDatabaseCatchesUp(t *testing.T) {
 
 	// A new release adds a migration: the old database gets just that one.
 	migrations = append(migrations, `CREATE TABLE other (id INTEGER PRIMARY KEY)`)
-	db = openTestDB(t, path)
+	db = openFreshTestDB(t, path)
 	if got := schemaVersion(t, db); got != 3 {
 		t.Errorf("after the third open: schema version = %d, want 3", got)
 	}
@@ -109,7 +114,7 @@ func TestFailedMigrationIsNotRecorded(t *testing.T) {
 
 	// The first one had committed; the second left no trace.
 	migrations = migrations[:1]
-	db := openTestDB(t, path)
+	db := openFreshTestDB(t, path)
 	if got := schemaVersion(t, db); got != 1 {
 		t.Errorf("schema version = %d, want 1", got)
 	}
